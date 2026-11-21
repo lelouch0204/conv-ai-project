@@ -11,12 +11,14 @@ from src.simulator.harness import (
 from src.simulator.workload import (
     DEFAULT_LOAD_RATES_RPS,
     ArrivalEvent,
+    generate_single_user_schedule,
     generate_workload_schedule,
 )
 
 __all__ = [
     "DEFAULT_LOAD_RATES_RPS",
     "ArrivalEvent",
+    "generate_single_user_schedule",
     "generate_workload_schedule",
     "ReplayHarness",
     "RunSummary",

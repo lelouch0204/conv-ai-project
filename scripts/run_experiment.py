@@ -22,6 +22,7 @@ from src.simulator import (
     ReplayHarness,
     RunSummary,
     TurnMetrics,
+    generate_single_user_schedule,
     generate_workload_schedule,
     save_summaries_json,
     save_timeline_jsonl,
@@ -48,7 +49,12 @@ def _format_table(summaries: Sequence[RunSummary]) -> str:
         f"{'SLO%':>7} {'Wait(ms)':>9} {'Drafted':>8} {'Accept':>8} {'Acc%':>7}"
     )
     lines = [header, "-" * len(header)]
-    for load_regime in ("light", "intermediate", "heavy"):
+    known_order = ["single_user", "light", "intermediate", "heavy"]
+    seen_loads = [k[0] for k in grouped.keys()]
+    load_order = [l for l in known_order if l in seen_loads] + [
+        l for l in sorted(set(seen_loads)) if l not in known_order
+    ]
+    for load_regime in load_order:
         policies_in_load = [
             key for key in grouped.keys() if key[0] == load_regime
         ]
@@ -133,16 +139,23 @@ def main() -> None:
     all_timeline: List[Dict[str, Any]] = []
 
     for load_name in loads:
-        if load_name not in DEFAULT_LOAD_RATES_RPS:
+        if load_name != "single_user" and load_name not in DEFAULT_LOAD_RATES_RPS:
             raise ValueError(f"Unknown load regime {load_name!r}")
-        rps = DEFAULT_LOAD_RATES_RPS[load_name]
+        rps = 0.0 if load_name == "single_user" else DEFAULT_LOAD_RATES_RPS[load_name]
         for seed in seeds:
-            schedule = generate_workload_schedule(
-                traces=traces,
-                arrival_rate_rps=rps,
-                seed=seed,
-                target_turns=args.target_turns,
-            )
+            if load_name == "single_user":
+                schedule = generate_single_user_schedule(
+                    traces=traces,
+                    seed=seed,
+                    target_turns=args.target_turns,
+                )
+            else:
+                schedule = generate_workload_schedule(
+                    traces=traces,
+                    arrival_rate_rps=rps,
+                    seed=seed,
+                    target_turns=args.target_turns,
+                )
             for policy_name in policies:
                 controller = make_controller(policy_name)
                 metrics, summary = harness.run(

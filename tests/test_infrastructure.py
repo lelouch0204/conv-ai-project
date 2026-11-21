@@ -40,6 +40,7 @@ from src.scheduler import PriorityGateway, StepRecord
 from src.simulator import (
     DEFAULT_LOAD_RATES_RPS,
     ReplayHarness,
+    generate_single_user_schedule,
     generate_workload_schedule,
     save_summaries_json,
     save_timeline_jsonl,
@@ -541,6 +542,37 @@ class TestInfrastructure(unittest.TestCase):
                     b["total_gpu_busy_pct"],
                     places=1,
                 )
+
+    def test_single_user_schedule_and_no_regression(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            dev_traces, _ = build_sample_fdb_v2_dataset(tmp, seed=42)
+        gap_ms = 3000.0
+        sched = generate_single_user_schedule(
+            dev_traces, seed=1, target_turns=16, inter_turn_gap_ms=gap_ms
+        )
+        self.assertEqual(len(sched), 16)
+
+        # Verify strictly serialized turns with at least inter_turn_gap_ms between turns
+        for prev, nxt in zip(sched, sched[1:]):
+            prev_end = prev.utterance_start_ms + prev.trace.final.offset_ms
+            self.assertGreaterEqual(nxt.utterance_start_ms, prev_end + gap_ms - 1e-6)
+
+        engine = CalibratedMockEngine()
+        harness = ReplayHarness(engine=engine, max_batch_size=8, record_timeline=True)
+        no_metrics, no_sum = harness.run(sched, NoDraftController(), "single_user", 0.0, 1)
+        fx_metrics, fx_sum = harness.run(sched, FixedIntervalController(), "single_user", 0.0, 1)
+
+        # No multi-request batch overlap on single_user schedule
+        self.assertTrue(all(st["p0"] + st["p1"] <= 1 for st in harness.last_timeline))
+
+        self.assertLessEqual(fx_sum.ttfs_p50_ms, no_sum.ttfs_p50_ms)
+        self.assertLessEqual(fx_sum.ttfs_mean_ms, no_sum.ttfs_mean_ms)
+
+        no_by_key = {(m.conversation_id, m.turn_id): m for m in no_metrics}
+        for fm in fx_metrics:
+            nm = no_by_key[(fm.conversation_id, fm.turn_id)]
+            self.assertEqual(fm.response_text, nm.response_text)
+            self.assertLessEqual(fm.ttfs_ms, nm.ttfs_ms + 40.0)
 
 
 if __name__ == "__main__":
