@@ -3,3 +3,6 @@ __pycache__/
 .venv/
 results/slurm-*.out
 results/slurm-*.err
+
+# Local backup of the original PredGen clone metadata.
+/.predgen-upstream-git/

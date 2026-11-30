@@ -36,6 +36,7 @@ class VLLMEngine(BaseLLMEngine):
         llm: Any = None,
         sampling_params_cls: Any = None,
         revision: Optional[str] = None,
+        collect_request_metrics: bool = False,
     ) -> None:
         if llm is None or sampling_params_cls is None:
             from vllm import LLM, SamplingParams
@@ -52,9 +53,11 @@ class VLLMEngine(BaseLLMEngine):
                     revision=revision,
                     tokenizer_revision=revision,
                     generation_config="vllm",
+                    disable_log_stats=not collect_request_metrics,
                 )
 
         self.llm = llm
+        self.collect_request_metrics = collect_request_metrics
         self._sampling_params_cls = sampling_params_cls
         self.tokenizer = self.llm.get_tokenizer()
         self.eos_token_id = getattr(self.tokenizer, "eos_token_id", None)
@@ -137,6 +140,25 @@ class VLLMEngine(BaseLLMEngine):
         return list(outputs), (time.perf_counter() - t0) * 1000.0
 
     @staticmethod
+    def _request_metrics(output: Any) -> Dict[str, Any]:
+        stats = getattr(output, "metrics", None)
+
+        def elapsed_ms(start: str, end: str) -> Optional[float]:
+            first = getattr(stats, start, None)
+            last = getattr(stats, end, None)
+            if first is None or last is None or first <= 0 or last < first:
+                return None
+            return (last - first) * 1000
+
+        return {
+            "request_id": getattr(output, "request_id", None),
+            "queue_ms": elapsed_ms("queued_ts", "scheduled_ts"),
+            "prefill_ms": elapsed_ms("scheduled_ts", "first_token_ts"),
+            "decode_ms": elapsed_ms("first_token_ts", "last_token_ts"),
+            "cached_prompt_tokens": getattr(output, "num_cached_tokens", None),
+        }
+
+    @staticmethod
     def _extract_greedy_prompt_token(logprob_entry: Optional[Dict[int, Any]]) -> Optional[int]:
         if not logprob_entry:
             return None
@@ -205,6 +227,8 @@ class VLLMEngine(BaseLLMEngine):
         final_text: str,
         draft_tokens: Sequence[Any],
         max_new_tokens: int = 48,
+        *,
+        reuse_prompt_cache: bool = False,
     ) -> Tuple[VerificationResult, ActiveSequenceState]:
         if max_new_tokens < 1:
             raise ValueError("max_new_tokens must be positive")
@@ -213,11 +237,19 @@ class VLLMEngine(BaseLLMEngine):
         draft_ids = all_draft_ids[:max_new_tokens]
         full_ids = prompt_ids + draft_ids
 
-        params = self._greedy_params(max_tokens=1, prompt_logprobs=1)
+        prompt_len = len(prompt_ids)
+        scoring_options: Dict[str, Any] = {"prompt_logprobs": 1}
+        if reuse_prompt_cache and prompt_len and draft_ids:
+            # The final prompt position predicts the first draft token.
+            # vLLM can reuse whole KV blocks before this position.
+            scoring_options.update(
+                prompt_logprob_start=prompt_len - 1,
+                skip_reading_prefix_cache=False,
+            )
+        params = self._greedy_params(max_tokens=1, **scoring_options)
         outputs, elapsed_ms = self._timed_generate([{"prompt_token_ids": full_ids}], params)
         req_out = outputs[0]
 
-        prompt_len = len(prompt_ids)
         prompt_lps = getattr(req_out, "prompt_logprobs", None) or []
         accepted_count = 0
         mismatched_greedy: Optional[int] = None
@@ -271,6 +303,7 @@ class VLLMEngine(BaseLLMEngine):
             accepted_count=accepted_count,
             drafted_count=len(all_draft_ids),
             prefill_time_ms=elapsed_ms,
+            request_metrics=self._request_metrics(req_out) if self.collect_request_metrics else None,
         )
         return ver_res, state
 
