@@ -186,3 +186,145 @@ these forks are deterministic properties of the two computation paths.
    previous run's, 8 prompts differ by more than 50 ms. One of them is #64
    (736 ms then, 75 ms now), which confirms that the earlier outlier was a
    one-off stall, not a real effect.
+
+---
+
+# Where the time goes: prefill vs decode (single user)
+
+Source: `lmsys-wait-interrupt-20261130-045912-7424151.jsonl` (100 LMSYS prompts,
+Qwen2.5-7B-Instruct fp16, vLLM 0.34, RTX 6000, one user). The 100-prompt
+wait-vs-draft run gives the same picture.
+
+## Background
+
+An LLM request does two kinds of GPU work:
+
+- **Prefill (reading):** the model processes the whole prompt in one forward
+  pass, because every prompt token is already known.
+- **Decode (writing):** the model generates the answer one token at a time.
+  Each token needs a full forward pass, and token *n+1* cannot start until
+  token *n* exists.
+
+Every forward pass loads all the model weights (about 15 GB for a 7B model in
+fp16) from GPU memory. With one request, that load dominates the cost of a pass.
+
+## How it was measured
+
+- **Timings** come from vLLM's own per-request timestamps (`output.metrics`),
+  recorded by `VLLMEngine._request_metrics`:
+  - `prefill_ms` = scheduled → first token
+  - `decode_ms` = first token → last token
+
+  These exclude our Python request-setup time. Decode per token =
+  `decode_ms / (generated tokens − 1)`.
+- **Token counts** are exact: each prompt was re-tokenised with the Qwen2.5
+  tokenizer and the same chat template. "Uncached tokens" = input tokens −
+  `num_cached_tokens` reported by vLLM. This is the work the prefill actually
+  did.
+- "Update" timings during speech (`verification_ms`, `elapsed_ms`) are
+  wall-clock around each request, so they include a few ms of request overhead
+  on top of the engine timestamps.
+
+## Findings
+
+### 1. Decode costs 29 ms per token, almost exactly constant
+
+| Where | ms / token |
+| --- | --- |
+| 10-token draft extensions during speech | 29.0 (p10 28.9, p90 29.8) |
+| Final streamed responses (wait arm) | 29.3 (range 29.1–31.3) |
+
+Loading ~15 GB of weights per step on this GPU takes about this long, so single
+-sequence decode is **memory-bandwidth bound**: the GPU spends the step moving
+weights, not computing. The streamed figure is 0.3 ms higher because it
+includes our per-step sentence check.
+
+### 2. Prefill is cheap at these sizes
+
+| Uncached tokens prefilled | Verify (n) | Verify prefill | Continuation prefill | Wait prefill |
+| --- | ---: | ---: | ---: | ---: |
+| 0–25 | 1521 | 39 ms | 36 ms | – |
+| 25–50 | 2338 | 46 ms | 44 ms | – |
+| 50–100 | 2699 | 52 ms | 45 ms | 48 ms |
+| 100–200 | 437 | 61 ms | – | 58 ms |
+| 200–400 | 15 | 119 ms | – | 88 ms |
+
+Reading 50–100 tokens costs about as much as writing 1.5–2 tokens. There is a
+floor of about 35–40 ms (one weight load), and then the cost grows slowly with
+size.
+
+**Long prefills are barely sampled.** Only one prompt (#80) needed more than
+400 uncached tokens. Its wait prefill (750 tokens) took 856 ms in this run and
+968 ms in the previous run, so it is reproducible, but it is a single prompt.
+A verify of similar size on the same prompt took 307 ms, also a single data
+point. The table above is reliable below about 200 tokens and thin above it.
+One candidate explanation is that vLLM only captures CUDA graphs for prefills
+up to 512 tokens (`max_prefill_cudagraph_capture_tokens: 512` in the log).
+That is untested. A short sweep of fixed prefill sizes (e.g. 256, 480, 512,
+544, 768, 1024 tokens) would settle it, and it matters for multi-user runs,
+where batched prefills will often exceed 512 tokens.
+
+### 3. TTFS is mostly decode
+
+Wait's median TTFS is 483 ms, of which prefill is about 48 ms. The remaining
+~435 ms is about 15 decode steps to reach the first sentence (derived:
+(483 − 48) / 29). This is why drafting helps: if the draft is accepted, those
+~15 sequential decode steps (~435 ms) are replaced by one verify prefill
+(~50–100 ms).
+
+### 4. Cost of one draft update during speech
+
+Median over 3,416 complete updates (wall-clock per request):
+
+| Part | Time |
+| --- | ---: |
+| Verify (prompt + candidate) | 53 ms |
+| Continuation prefill (prompt + accepted prefix) | 43 ms |
+| Decode 10 new tokens | 260 ms |
+| **Total** | **356 ms** |
+
+About 27% of each update is prefill. The 43 ms continuation prefill exists only
+because verify and extend are separate vLLM requests: the extend re-reads
+tokens that the verify just processed.
+
+### 5. The verify always recomputes the draft, and the prefix cache reuses less than it could
+
+- System prompt + chat template = 54 tokens. vLLM caches in 16-token blocks, so
+  the shared prefix reusable by every request is 64 tokens (four blocks).
+- 70% of verify requests reused exactly 64 cached tokens. The median verify
+  prefilled 43 uncached tokens; the median candidate was 17 tokens.
+- **The draft tokens are always recomputed.** The verify needs the model's
+  prediction at every draft position, so those positions must be run through
+  the model even if they were computed before.
+- **The prompt part reuses less than the theoretical maximum.** For each
+  verify, the reusable prefix is the block-aligned length shared with an
+  earlier request, up to the last prompt position. vLLM reused exactly that in
+  2,449 of 7,011 verifies, and less in 4,562. Examples: prompt #0's first
+  verifies reused 0 tokens despite a 48-token shared system prefix, and later
+  ones reused 64 where 80 were available. The cause is not confirmed. A likely
+  candidate is how vLLM handles prefix caching for requests that ask for prompt
+  log-probs. The effect is small at these prompt sizes (an extra block or two
+  of prefill), but it would matter for long multi-turn histories.
+
+### 6. What a rejected draft costs at the end
+
+On a rejected draft, interrupt does the final verify (median 100 ms
+wall-clock, prompt + full candidate) and then a continuation prefill (median
+42 ms). Wait does a single prefill (48 ms). That is roughly 90 ms of extra
+prefill. The observed TTFS penalty on first-token rejections is about 40 ms
+mean, 75 ms median.
+
+## What this suggests for multiple users
+
+- **Decode slots are cheap.** Decode is memory-bound at batch size 1, so adding
+  other users' tokens to a decode step reuses the same weight load and should
+  cost little at small batch sizes.
+- **Prefill is the contended resource.** Each drafting user adds two prefills
+  (about 50 + 43 ms) roughly every 356 ms, and these get chunked into the same
+  steps as other users' decoding. With N drafting users this load grows with N.
+  The prediction is that multi-user slowdowns will track drafting prefill
+  volume more than batch size.
+- **To log in multi-user runs:** prefill vs decode tokens per engine step, CPU
+  time per tick (to separate harness overhead from GPU time), and how often
+  large prefills occur (to chase the #80-style outlier).
+
