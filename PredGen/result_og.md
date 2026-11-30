@@ -113,3 +113,76 @@ delay accounts for most of the TTFS loss relative to wait.
   significant.
 - Single user only. No GPU contention has been measured.
 - LMSYS has no reference answers, so response quality was not scored.
+
+---
+
+# Interrupt mode: full run
+
+Run: `lmsys-wait-interrupt-20261130-045912-7424151.jsonl` / `slurm-lmsys-7424151.out`.
+Same setup as above, with arms `wait` and `interrupt` (arm order alternated,
+prefix cache reset before each arm). `interrupt` is PredGen-Greedy, except that
+when the input ends, the in-flight draft request is aborted and the tokens it
+produced so far are verified as the final candidate.
+
+## Output equivalence
+
+| Check | Result |
+| --- | --- |
+| First sentence identical (interrupt vs wait) | **100 / 100** |
+| Full response identical | 87 / 100 |
+
+11 of the 13 tail mismatches are the same prompts as in the draft run, so
+these forks are deterministic properties of the two computation paths.
+
+## TTFS: 93 pairs with a sentence in both arms
+
+| | Mean | Median | p90 |
+| --- | ---: | ---: | ---: |
+| Wait (ms) | 561 | 483 | 1152 |
+| Interrupt (ms) | **430** | **325** | 999 |
+| Per-pair saving (ms) | 131 | 0 | |
+
+- Mean TTFS reduction: **23.4%** (draft run: 8.5%).
+- Final poll delay: mean **23 ms**, median 17 ms (draft run: mean 181 ms).
+- 49 of 72 drafted turns had a block aborted. The other 23 had no request in
+  flight at input end, and their poll delay was 5–43 ms anyway.
+- Per pair (±5 ms ties): 41 wins, 25 ties, 27 losses. Restricted to the 66
+  prompts that drafted: 39 wins, 27 losses, median saving 56 ms.
+
+### By draft outcome at the final verify
+
+| Bucket | n | Wait mean | Interrupt mean | Median saving | Wins / losses |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| No draft (input < 5 s) | 27 | 385 | 384 | 0 | 2 / 0 |
+| Fully accepted | 8 | 873 | 436 | 176 | 7 / 1 |
+| Partly accepted | 38 | 610 | 361 | 168 | 30 / 8 |
+| Rejected at first token | 20 | 580 | 619 | −75 | 2 / 18 |
+
+### By input length
+
+| Input | n | Wait mean | Interrupt mean | Mean saving | Median saving |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| < 5 s | 27 | 385 | 384 | 1 | 1 |
+| 5–10 s | 25 | 603 | 472 | 131 | 79 |
+| 10–30 s | 24 | 641 | 515 | 126 | −28 |
+| ≥ 30 s | 17 | 666 | 320 | 346 | 338 |
+
+## Interpretation
+
+1. **Removing the poll delay roughly triples the gain** (8.5% → 23.4% mean),
+   with no change to the first sentence. In the draft run, 5–10 s inputs lost
+   75 ms on average; with interrupt they now gain 131 ms.
+2. **Rejection is now cheap but not free.** When the final transcript rejects
+   the draft at its first token, interrupt loses about 40 ms on average (the
+   draft run lost about 140 ms on these). What remains is the verify request
+   plus a separate continuation prefill, compared with a single prefill for
+   wait. The worst case is 138 ms (#46, a 253 ms verify).
+3. **Rejection is the main remaining loss.** 18 of the 27 losses are
+   first-token rejections. A policy that predicts rejection (transcript
+   instability, a low acceptance rate at the last intermediate verify) and
+   skips the verify could recover most of them. This is a natural RQ2 signal.
+4. **Timing noise.** In this run, the 27 no-draft prompts (identical work in
+   both arms) agree within 12 ms. Comparing this run's wait arm with the
+   previous run's, 8 prompts differ by more than 50 ms. One of them is #64
+   (736 ms then, 75 ms now), which confirms that the earlier outlier was a
+   one-off stall, not a real effect.
