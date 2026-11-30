@@ -21,6 +21,8 @@
 
 ## Team Areas (from Proposal)
 
+> **Note:** The proposal work distribution below is nominal only—treat active user requests as spanning the **complete project end-to-end** (serving, data, controllers, experiments, and evaluation), not scoped to any single teammate lane.
+
 - **Abhishek Revinipati:** Serving and profiling
 - **Vedant Mohanty:** Data and dialogue adapter
 - **Nandan Bharatkumar Parikh:** Controller and baselines
@@ -43,5 +45,6 @@
 
 ## Environment Notes
 
-- **Cluster:** Georgia Tech PACE cluster. Login nodes do not have GPUs attached; GPU workloads (e.g., A100/H100) are scheduled via Slurm (`sbatch` / `srun`).
+- **Cluster:** Georgia Tech PACE cluster. Login nodes do not have GPUs attached; GPU workloads are scheduled via Slurm (`sbatch` / `srun`).
+- **Active Target Hardware & Precision:** NVIDIA **L40S** (`ice-gpu`, `--gres=gpu:l40s:1`) with **`bfloat16`**.
 - **Workspace:** `/home/hice1/nparikh44/scratch/conv-ai-project`

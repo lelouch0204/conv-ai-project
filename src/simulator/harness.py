@@ -93,6 +93,7 @@ class ReplayHarness:
         max_new_tokens: int = 48,
         warmup_turns: int = 0,
         record_timeline: bool = False,
+        verify_on_partial: bool = True,
     ) -> None:
         self.engine = engine
         self.slo_target_ms = float(slo_target_ms)
@@ -101,6 +102,7 @@ class ReplayHarness:
         self.max_new_tokens = int(max_new_tokens)
         self.warmup_turns = max(0, int(warmup_turns))
         self.record_timeline = bool(record_timeline)
+        self.verify_on_partial = bool(verify_on_partial)
         self.last_timeline: List[Dict[str, Any]] = []
         if self.max_batch_size < 1 or self.max_new_tokens < 1:
             raise ValueError("max_batch_size and max_new_tokens must be positive")
@@ -120,6 +122,7 @@ class ReplayHarness:
             max_batch_size=self.max_batch_size,
             max_new_tokens=self.max_new_tokens,
             record_trace=self.record_timeline,
+            verify_on_partial=self.verify_on_partial,
         )
 
         # Select once from the offered workload, never from policy-dependent

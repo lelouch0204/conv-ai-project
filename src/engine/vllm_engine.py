@@ -1,8 +1,12 @@
-"""Stepwise vLLM replay backend; each step is a completed one-token request.
+"""Persistent vLLM continuous-batching replay backend with prefix-cached verification.
 
-This uses prefix caching, not persistent vLLM decode requests. Prompt scoring and
-generation can differ numerically on hardware; validate complete outputs before
-interpreting a run as a greedy-equivalent latency comparison.
+When backed by a real vLLM instance exposing ``llm.llm_engine`` (``add_request``,
+``step``, ``abort_request``, ``has_unfinished_requests``), ``VLLMEngine`` keeps active
+decode sequences resident across steps and aborts paused/canceled/evicted requests
+explicitly. For lightweight unit-test stubs that only implement ``llm.generate()``,
+it falls back to batched one-token ``generate()`` calls. Prompt scoring and generation
+can still differ numerically on fp16 hardware; validate outputs before interpreting a
+run as a greedy-equivalent latency comparison.
 """
 
 from __future__ import annotations
@@ -22,6 +26,8 @@ from src.engine.base import (
 class _VLLMBackendState:
     context_ids: List[int]
     max_new_tokens: int
+    engine_req_id: Optional[str] = None
+    engine_emitted_count: int = 0
 
 
 class VLLMEngine(BaseLLMEngine):
@@ -36,6 +42,7 @@ class VLLMEngine(BaseLLMEngine):
         llm: Any = None,
         sampling_params_cls: Any = None,
         revision: Optional[str] = None,
+        collect_request_metrics: bool = False,
     ) -> None:
         if llm is None or sampling_params_cls is None:
             from vllm import LLM, SamplingParams
@@ -52,13 +59,54 @@ class VLLMEngine(BaseLLMEngine):
                     revision=revision,
                     tokenizer_revision=revision,
                     generation_config="vllm",
+                    disable_log_stats=not collect_request_metrics,
                 )
 
         self.llm = llm
+        self.collect_request_metrics = collect_request_metrics
         self._sampling_params_cls = sampling_params_cls
         self.tokenizer = self.llm.get_tokenizer()
         self.eos_token_id = getattr(self.tokenizer, "eos_token_id", None)
         self.stop_token_ids: Set[int] = self._collect_stop_token_ids()
+        self._engine_req_counter: int = 0
+        self._active_engine_reqs: Dict[str, ActiveSequenceState] = {}
+
+    def _has_persistent_engine(self) -> bool:
+        engine_obj = getattr(self.llm, "llm_engine", None)
+        return bool(
+            engine_obj is not None
+            and callable(getattr(engine_obj, "add_request", None))
+            and callable(getattr(engine_obj, "step", None))
+            and callable(getattr(engine_obj, "abort_request", None))
+            and callable(getattr(engine_obj, "has_unfinished_requests", None))
+        )
+
+    def _next_engine_req_id(self) -> str:
+        self._engine_req_counter += 1
+        return f"vllm-req-{self._engine_req_counter}"
+
+    def _abort_engine_req_ids(self, req_ids: Sequence[str]) -> None:
+        ids = [rid for rid in req_ids if rid]
+        if not ids:
+            return
+        for rid in ids:
+            seq = self._active_engine_reqs.pop(rid, None)
+            if seq is not None and isinstance(seq.backend_state, _VLLMBackendState):
+                seq.backend_state.engine_req_id = None
+                seq.backend_state.engine_emitted_count = 0
+        if self._has_persistent_engine():
+            self.llm.llm_engine.abort_request(ids)
+
+    def _abort_all_engine_requests(self) -> None:
+        if self._active_engine_reqs:
+            self._abort_engine_req_ids(list(self._active_engine_reqs.keys()))
+
+    def release_sequence(self, seq: Optional[ActiveSequenceState]) -> None:
+        if seq is None or not isinstance(seq.backend_state, _VLLMBackendState):
+            return
+        rid = seq.backend_state.engine_req_id
+        if rid is not None:
+            self._abort_engine_req_ids([rid])
 
     def _greedy_params(self, max_tokens: int, **kwargs: Any) -> Any:
         """Keep sampling identical to raw argmax prompt scoring."""
@@ -76,6 +124,7 @@ class VLLMEngine(BaseLLMEngine):
         )
 
     def reset_prefix_cache(self) -> None:
+        self._abort_all_engine_requests()
         reset = getattr(self.llm, "reset_prefix_cache", None)
         if reset is None:
             reset = getattr(getattr(self.llm, "llm_engine", None), "reset_prefix_cache", None)
@@ -136,6 +185,59 @@ class VLLMEngine(BaseLLMEngine):
         outputs = self.llm.generate(list(prompts), sampling_params, use_tqdm=False)
         return list(outputs), (time.perf_counter() - t0) * 1000.0
 
+    def _run_single_request(
+        self,
+        prompt_ids: Sequence[int],
+        sampling_params: Any,
+    ) -> Tuple[Any, float]:
+        """Run one standalone request, using ``llm_engine`` when persistent mode is active."""
+        if not self._has_persistent_engine():
+            outputs, elapsed_ms = self._timed_generate(
+                [{"prompt_token_ids": list(prompt_ids)}], sampling_params
+            )
+            return outputs[0], elapsed_ms
+
+        self._abort_all_engine_requests()
+        llm_engine = self.llm.llm_engine
+        rid = self._next_engine_req_id()
+        req_out: Any = None
+        t0 = time.perf_counter()
+        llm_engine.add_request(rid, {"prompt_token_ids": list(prompt_ids)}, sampling_params)
+        try:
+            while llm_engine.has_unfinished_requests():
+                for out in llm_engine.step():
+                    if getattr(out, "request_id", None) == rid:
+                        req_out = out
+                        if getattr(out, "finished", False):
+                            elapsed_ms = (time.perf_counter() - t0) * 1000.0
+                            return req_out, elapsed_ms
+            elapsed_ms = (time.perf_counter() - t0) * 1000.0
+            if req_out is None:
+                raise RuntimeError(f"vLLM llm_engine produced no output for request {rid}.")
+            return req_out, elapsed_ms
+        except Exception:
+            llm_engine.abort_request([rid])
+            raise
+
+    @staticmethod
+    def _request_metrics(output: Any) -> Dict[str, Any]:
+        stats = getattr(output, "metrics", None)
+
+        def elapsed_ms(start: str, end: str) -> Optional[float]:
+            first = getattr(stats, start, None)
+            last = getattr(stats, end, None)
+            if first is None or last is None or first <= 0 or last < first:
+                return None
+            return (last - first) * 1000.0
+
+        return {
+            "request_id": getattr(output, "request_id", None),
+            "queue_ms": elapsed_ms("queued_ts", "scheduled_ts"),
+            "prefill_ms": elapsed_ms("scheduled_ts", "first_token_ts"),
+            "decode_ms": elapsed_ms("first_token_ts", "last_token_ts"),
+            "cached_prompt_tokens": getattr(output, "num_cached_tokens", None),
+        }
+
     @staticmethod
     def _extract_greedy_prompt_token(logprob_entry: Optional[Dict[int, Any]]) -> Optional[int]:
         if not logprob_entry:
@@ -157,13 +259,16 @@ class VLLMEngine(BaseLLMEngine):
                 f"__warmup_b_{idx}", [], "Second sequence for batched decode warmup.", False, 4
             )
             self.decode_step([seq_a, seq_b])
-            self.verify_and_prefill_final(
+            _, seq_ver = self.verify_and_prefill_final(
                 f"__warmup_a_{idx}:final",
                 [],
                 "Warm up the voice assistant serving kernels.",
                 seq_a.generated_tokens,
                 max_new_tokens=4,
             )
+            self.release_sequence(seq_a)
+            self.release_sequence(seq_b)
+            self.release_sequence(seq_ver)
 
     def prefill_prompt(
         self,
@@ -176,6 +281,60 @@ class VLLMEngine(BaseLLMEngine):
         if max_new_tokens < 1:
             raise ValueError("max_new_tokens must be positive")
         prompt_ids = self._format_prompt_ids(history, text)
+
+        if self._has_persistent_engine():
+            self._abort_all_engine_requests()
+            llm_engine = self.llm.llm_engine
+            rid = self._next_engine_req_id()
+            params = self._greedy_params(max_tokens=max_new_tokens)
+            req_out: Any = None
+            t0 = time.perf_counter()
+            llm_engine.add_request(rid, {"prompt_token_ids": list(prompt_ids)}, params)
+            try:
+                while llm_engine.has_unfinished_requests():
+                    for out in llm_engine.step():
+                        if getattr(out, "request_id", None) == rid:
+                            req_out = out
+                    if req_out is not None:
+                        toks_so_far = req_out.outputs[0].token_ids
+                        if toks_so_far or getattr(req_out, "finished", False):
+                            break
+            except Exception:
+                llm_engine.abort_request([rid])
+                raise
+            elapsed_ms = (time.perf_counter() - t0) * 1000.0
+            if req_out is None:
+                llm_engine.abort_request([rid])
+                raise RuntimeError(f"vLLM llm_engine produced no prefill output for {rid}.")
+
+            out_toks = list(req_out.outputs[0].token_ids)
+            out_finished = bool(getattr(req_out, "finished", False))
+            first_tok = int(out_toks[0]) if out_toks else None
+            hit_eos = first_tok is None or first_tok in self.stop_token_ids
+            generated = [] if hit_eos else [first_tok]
+            context_ids = list(prompt_ids) if hit_eos else (list(prompt_ids) + [first_tok])
+            finished = out_finished or hit_eos or max_new_tokens <= 1
+            if finished and not out_finished:
+                llm_engine.abort_request([rid])
+
+            backend = _VLLMBackendState(
+                context_ids=context_ids,
+                max_new_tokens=max_new_tokens,
+                engine_req_id=None if finished else rid,
+                engine_emitted_count=0 if finished else len(out_toks),
+            )
+            state = ActiveSequenceState(
+                request_id=request_id,
+                is_foreground=is_foreground,
+                prompt_tokens_len=len(prompt_ids),
+                generated_tokens=generated,
+                backend_state=backend,
+                finished=finished,
+            )
+            if not finished:
+                self._active_engine_reqs[rid] = state
+            return state, elapsed_ms
+
         params = self._greedy_params(max_tokens=1)
         outputs, elapsed_ms = self._timed_generate([{"prompt_token_ids": prompt_ids}], params)
 
@@ -205,6 +364,9 @@ class VLLMEngine(BaseLLMEngine):
         final_text: str,
         draft_tokens: Sequence[Any],
         max_new_tokens: int = 48,
+        *,
+        reuse_prompt_cache: bool = True,
+        is_foreground: bool = True,
     ) -> Tuple[VerificationResult, ActiveSequenceState]:
         if max_new_tokens < 1:
             raise ValueError("max_new_tokens must be positive")
@@ -213,11 +375,18 @@ class VLLMEngine(BaseLLMEngine):
         draft_ids = all_draft_ids[:max_new_tokens]
         full_ids = prompt_ids + draft_ids
 
-        params = self._greedy_params(max_tokens=1, prompt_logprobs=1)
-        outputs, elapsed_ms = self._timed_generate([{"prompt_token_ids": full_ids}], params)
-        req_out = outputs[0]
-
         prompt_len = len(prompt_ids)
+        scoring_options: Dict[str, Any] = {"prompt_logprobs": 1}
+        if reuse_prompt_cache and prompt_len and draft_ids:
+            # The final prompt position predicts the first draft token.
+            # vLLM can reuse whole KV blocks before this position.
+            scoring_options.update(
+                prompt_logprob_start=prompt_len - 1,
+                skip_reading_prefix_cache=False,
+            )
+        params = self._greedy_params(max_tokens=1, **scoring_options)
+        req_out, elapsed_ms = self._run_single_request(full_ids, params)
+
         prompt_lps = getattr(req_out, "prompt_logprobs", None) or []
         accepted_count = 0
         mismatched_greedy: Optional[int] = None
@@ -256,7 +425,7 @@ class VLLMEngine(BaseLLMEngine):
 
         state = ActiveSequenceState(
             request_id=request_id,
-            is_foreground=True,
+            is_foreground=is_foreground,
             prompt_tokens_len=prompt_len,
             generated_tokens=validated,
             backend_state=_VLLMBackendState(
@@ -271,6 +440,7 @@ class VLLMEngine(BaseLLMEngine):
             accepted_count=accepted_count,
             drafted_count=len(all_draft_ids),
             prefill_time_ms=elapsed_ms,
+            request_metrics=self._request_metrics(req_out) if self.collect_request_metrics else None,
         )
         return ver_res, state
 
@@ -287,11 +457,79 @@ class VLLMEngine(BaseLLMEngine):
             backend: _VLLMBackendState = seq.backend_state
             if seq.finished or len(seq.generated_tokens) >= backend.max_new_tokens:
                 seq.finished = True
+                self.release_sequence(seq)
             else:
                 live.append((idx, seq))
 
         if not live:
             return emitted, 0.0
+
+        if self._has_persistent_engine():
+            llm_engine = self.llm.llm_engine
+            desired_req_ids = {
+                seq.backend_state.engine_req_id
+                for _, seq in live
+                if seq.backend_state.engine_req_id is not None
+            }
+            stale_req_ids = [
+                rid for rid in self._active_engine_reqs.keys() if rid not in desired_req_ids
+            ]
+            if stale_req_ids:
+                self._abort_engine_req_ids(stale_req_ids)
+
+            for _, seq in live:
+                backend = seq.backend_state
+                if backend.engine_req_id is None:
+                    remaining = max(1, backend.max_new_tokens - len(seq.generated_tokens))
+                    rid = self._next_engine_req_id()
+                    params = self._greedy_params(max_tokens=remaining)
+                    llm_engine.add_request(
+                        rid, {"prompt_token_ids": list(backend.context_ids)}, params
+                    )
+                    backend.engine_req_id = rid
+                    backend.engine_emitted_count = 0
+                    self._active_engine_reqs[rid] = seq
+
+            t0 = time.perf_counter()
+            step_outputs = llm_engine.step()
+            elapsed_ms = (time.perf_counter() - t0) * 1000.0
+            outputs_by_id = {
+                getattr(out, "request_id", None): out for out in step_outputs
+            }
+
+            for orig_idx, seq in live:
+                backend = seq.backend_state
+                rid = backend.engine_req_id
+                out = outputs_by_id.get(rid)
+                if out is None:
+                    continue
+                out_toks = list(out.outputs[0].token_ids)
+                new_toks = out_toks[backend.engine_emitted_count :]
+                backend.engine_emitted_count = len(out_toks)
+                out_finished = bool(getattr(out, "finished", False))
+
+                if new_toks:
+                    next_tok = int(new_toks[0])
+                    if next_tok in self.stop_token_ids:
+                        seq.finished = True
+                    else:
+                        seq.generated_tokens.append(next_tok)
+                        backend.context_ids.append(next_tok)
+                        emitted[orig_idx] = next_tok
+                        if len(seq.generated_tokens) >= backend.max_new_tokens:
+                            seq.finished = True
+
+                if out_finished:
+                    seq.finished = True
+
+                if seq.finished and rid is not None:
+                    self._active_engine_reqs.pop(rid, None)
+                    backend.engine_req_id = None
+                    backend.engine_emitted_count = 0
+                    if not out_finished:
+                        llm_engine.abort_request([rid])
+
+            return emitted, elapsed_ms
 
         prompts = [{"prompt_token_ids": seq.backend_state.context_ids} for _, seq in live]
         params = self._greedy_params(max_tokens=1)
@@ -330,8 +568,8 @@ class VLLMEngine(BaseLLMEngine):
         if max_new_tokens < 1:
             raise ValueError("max_new_tokens must be positive")
         params = self._greedy_params(max_tokens=max_new_tokens)
-        outputs, _ = self._timed_generate([{"prompt_token_ids": prompt_ids}], params)
-        gen_ids = [int(t) for t in outputs[0].outputs[0].token_ids]
+        req_out, _ = self._run_single_request(prompt_ids, params)
+        gen_ids = [int(t) for t in req_out.outputs[0].token_ids]
         for idx, tok in enumerate(gen_ids):
             if tok in self.stop_token_ids:
                 return gen_ids[:idx]

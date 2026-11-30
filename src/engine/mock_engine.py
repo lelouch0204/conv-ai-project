@@ -120,6 +120,9 @@ class CalibratedMockEngine(BaseLLMEngine):
         final_text: str,
         draft_tokens: Sequence[Any],
         max_new_tokens: int = 48,
+        *,
+        reuse_prompt_cache: bool = True,
+        is_foreground: bool = True,
     ) -> Tuple[VerificationResult, ActiveSequenceState]:
         target_tokens = self._synthesize_target_tokens(final_text, max_new_tokens)
         accepted, bonus, accepted_count = verify_draft_prefix(draft_tokens, target_tokens)
@@ -132,7 +135,7 @@ class CalibratedMockEngine(BaseLLMEngine):
 
         state = ActiveSequenceState(
             request_id=request_id,
-            is_foreground=True,
+            is_foreground=is_foreground,
             prompt_tokens_len=prompt_toks,
             generated_tokens=validated,
             backend_state=_MockBackendState(target_tokens, len(validated), max_new_tokens),

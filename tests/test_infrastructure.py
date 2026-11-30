@@ -137,13 +137,27 @@ class TestInfrastructure(unittest.TestCase):
         first_draft_len = len(gateway.conversations["conv_a"].active_draft_tokens)
         self.assertGreaterEqual(first_draft_len, 2)
 
-        # Partial 2 cancels the previous draft tokens and queues exactly 1 replacement draft
+        # Partial 2 preserves prior draft tokens for verify-and-extend by default
         gateway.on_partial_arrive(
             "conv_a", 0, [], "Book a table for two at seven", utterance_start_ms=0.0, now_ms=400.0
         )
         self.assertEqual(len(gateway.p1_waiting_prefill), 1)
         self.assertEqual(len(gateway.p1_decoding), 0)
-        self.assertEqual(gateway._turn_canceled_counts[("conv_a", 0)], first_draft_len)
+        self.assertEqual(gateway.p1_waiting_prefill[0].prior_draft_tokens, gateway.conversations["conv_a"].active_draft_tokens)
+        self.assertEqual(len(gateway.p1_waiting_prefill[0].prior_draft_tokens), first_draft_len)
+        self.assertEqual(gateway._turn_canceled_counts[("conv_a", 0)], 0)
+
+        # Opting into verify_on_partial=False immediately cancels prior draft tokens on refresh
+        discard_gw = PriorityGateway(
+            engine=engine, controller=controller, max_batch_size=2, verify_on_partial=False
+        )
+        discard_gw.on_partial_arrive("conv_d", 0, [], "Book a table for two", 0.0, 200.0)
+        discard_gw.step(200.0)
+        discard_gw.step(220.0)
+        discard_first_len = len(discard_gw.conversations["conv_d"].active_draft_tokens)
+        discard_gw.on_partial_arrive("conv_d", 0, [], "Book a table for two at seven", 0.0, 400.0)
+        self.assertEqual(discard_gw.p1_waiting_prefill[0].prior_draft_tokens, [])
+        self.assertEqual(discard_gw._turn_canceled_counts[("conv_d", 0)], discard_first_len)
 
         # Final request on conv_b must preempt P1 prefill on conv_a
         gateway.on_final_arrive(
@@ -217,14 +231,28 @@ class TestInfrastructure(unittest.TestCase):
         _, fixed_light = harness.run(light_sched, FixedIntervalController(), "light", 0.25, 1)
         self.assertLess(fixed_light.ttfs_p50_ms, no_draft_light.ttfs_p50_ms)
 
-        # Heavy load: unthrottled FixedInterval incurs higher p95 TTFS and queue wait than NoDraft
+        # Heavy load: FixedInterval increases queue wait & TTFT p95 even with verify-and-extend,
+        # and verify_on_partial=True achieves higher draft acceptance than discard-on-refresh.
         heavy_sched = generate_workload_schedule(
             dev_traces, arrival_rate_rps=DEFAULT_LOAD_RATES_RPS["heavy"], seed=1, target_turns=48
         )
         _, no_draft_heavy = harness.run(heavy_sched, NoDraftController(), "heavy", 4.2, 1)
         _, fixed_heavy = harness.run(heavy_sched, FixedIntervalController(), "heavy", 4.2, 1)
-        self.assertGreater(fixed_heavy.ttfs_p95_ms, no_draft_heavy.ttfs_p95_ms)
         self.assertGreater(fixed_heavy.mean_p0_queue_wait_ms, no_draft_heavy.mean_p0_queue_wait_ms)
+        self.assertGreater(fixed_heavy.ttft_p95_ms, no_draft_heavy.ttft_p95_ms)
+        self.assertGreater(fixed_heavy.ttfs_p95_ms, fixed_light.ttfs_p95_ms)
+
+        discard_harness = ReplayHarness(
+            engine=engine, slo_target_ms=190.0, max_batch_size=8, verify_on_partial=False
+        )
+        _, fixed_heavy_discard = discard_harness.run(
+            heavy_sched, FixedIntervalController(), "heavy", 4.2, 1
+        )
+        self.assertGreater(fixed_heavy_discard.ttfs_p95_ms, no_draft_heavy.ttfs_p95_ms)
+        self.assertGreater(
+            fixed_heavy_discard.mean_p0_queue_wait_ms, no_draft_heavy.mean_p0_queue_wait_ms
+        )
+        self.assertGreater(fixed_heavy.mean_acceptance_rate, fixed_heavy_discard.mean_acceptance_rate)
 
     def test_warmup_turns_tagging_and_summary_filtering(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

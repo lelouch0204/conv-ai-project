@@ -15,6 +15,7 @@ class VerificationResult:
     accepted_count: int
     drafted_count: int
     prefill_time_ms: float
+    request_metrics: Optional[Dict[str, Any]] = None
 
     @property
     def validated_tokens(self) -> List[Any]:
@@ -71,12 +72,13 @@ def find_first_sentence_token_index(
     tokens_to_text_fn: Callable[[Sequence[Any]], str],
     min_tokens: int = 4,
     fallback_tokens: int = 24,
+    start_index: int = 0,
 ) -> Optional[int]:
     """Return the 0-based index of the token completing the first TTS sentence."""
     if not tokens:
         return None
     limit = min(len(tokens), fallback_tokens)
-    for idx in range(limit):
+    for idx in range(start_index, limit):
         if idx + 1 < min_tokens:
             continue
         prefix_text = tokens_to_text_fn(tokens[: idx + 1]).rstrip()
@@ -101,6 +103,10 @@ class BaseLLMEngine:
         """Clear request-derived caches between paired runs (no-op without caches)."""
         return None
 
+    def release_sequence(self, seq: Optional[ActiveSequenceState]) -> None:
+        """Release/abort any backend resources associated with ``seq``."""
+        return None
+
     def prefill_prompt(
         self,
         request_id: str,
@@ -119,6 +125,9 @@ class BaseLLMEngine:
         final_text: str,
         draft_tokens: Sequence[Any],
         max_new_tokens: int = 48,
+        *,
+        reuse_prompt_cache: bool = True,
+        is_foreground: bool = True,
     ) -> Tuple[VerificationResult, ActiveSequenceState]:
         """Verify draft tokens in one parallel pass over final prompt + draft."""
         raise NotImplementedError

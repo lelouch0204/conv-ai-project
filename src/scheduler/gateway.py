@@ -50,6 +50,7 @@ class _DraftRequest:
     history: List[Dict[str, str]]
     partial_text: str
     remaining_budget: int
+    prior_draft_tokens: List[Any] = field(default_factory=list)
     seq_state: Optional[ActiveSequenceState] = None
     canceled: bool = False
 
@@ -107,6 +108,7 @@ class PriorityGateway:
         min_sentence_tokens: int = 4,
         sentence_fallback_tokens: int = 24,
         record_trace: bool = False,
+        verify_on_partial: bool = True,
     ) -> None:
         self.engine = engine
         self.controller = controller
@@ -115,6 +117,7 @@ class PriorityGateway:
         self.min_sentence_tokens = int(min_sentence_tokens)
         self.sentence_fallback_tokens = int(sentence_fallback_tokens)
         self.record_trace = bool(record_trace)
+        self.verify_on_partial = bool(verify_on_partial)
         if self.max_batch_size < 1 or self.max_new_tokens < 1:
             raise ValueError("max_batch_size and max_new_tokens must be positive")
         self.step_trace: List[StepRecord] = []
@@ -177,6 +180,7 @@ class PriorityGateway:
         for req in self.p1_decoding:
             if req.conversation_id == conv_id:
                 req.canceled = True
+                self.engine.release_sequence(req.seq_state)
             else:
                 kept_dec.append(req)
         self.p1_decoding = kept_dec
@@ -209,10 +213,15 @@ class PriorityGateway:
         decision = self.controller.decide(conv, server_state)
 
         if decision.should_draft and decision.draft_budget_tokens > 0:
-            # Cancel any previous draft for this conversation before launching the new version
-            self._cancel_draft_for_conversation(
-                conversation_id, turn_id, discard_generated_tokens=True
+            keep_prior = (
+                self.verify_on_partial
+                and not getattr(decision, "discard_existing_draft", False)
+                and bool(conv.active_draft_tokens)
             )
+            self._cancel_draft_for_conversation(
+                conversation_id, turn_id, discard_generated_tokens=not keep_prior
+            )
+            prior_tokens = list(conv.active_draft_tokens) if keep_prior else []
             conv.last_draft_trigger_ms = now_ms
             conv.active_draft_version = conv.partial_version
             draft_req = _DraftRequest(
@@ -223,6 +232,7 @@ class PriorityGateway:
                 history=[dict(m) for m in history],
                 partial_text=partial_text,
                 remaining_budget=int(decision.draft_budget_tokens),
+                prior_draft_tokens=prior_tokens,
             )
             self.p1_waiting_prefill.append(draft_req)
         else:
@@ -352,6 +362,7 @@ class PriorityGateway:
         ):
             evicted = self.p1_decoding.pop()
             evicted.canceled = True
+            self.engine.release_sequence(evicted.seq_state)
 
     def _record_step(
         self,
@@ -398,6 +409,8 @@ class PriorityGateway:
                         final_text=req.final_text,
                         draft_tokens=req.draft_tokens,
                         max_new_tokens=self.max_new_tokens,
+                        reuse_prompt_cache=True,
+                        is_foreground=True,
                     )
                     req.verification_result = ver_res
                     req.seq_state = seq_state
@@ -425,6 +438,7 @@ class PriorityGateway:
                 )
                 self._check_sentence_and_ttft(req, end_ms)
                 if req.seq_state.finished:
+                    self.engine.release_sequence(req.seq_state)
                     completions.append(self._finalize_foreground_request(req, end_ms))
                 else:
                     self.p0_decoding.append(req)
@@ -441,35 +455,80 @@ class PriorityGateway:
             and (len(self.p0_decoding) + len(self.p1_decoding)) < self.max_batch_size
         ):
             draft_req = self.p1_waiting_prefill.popleft()
-            seq_state, prefill_ms = self.engine.prefill_prompt(
-                request_id=draft_req.request_id,
-                history=draft_req.history,
-                text=draft_req.partial_text,
-                is_foreground=False,
-                max_new_tokens=max(1, draft_req.remaining_budget),
-            )
-            draft_req.seq_state = seq_state
-            step_ms = max(0.1, prefill_ms)
-            self._recent_step_ms = step_ms
-            self._record_step(
-                start_ms=now_ms,
-                end_ms=now_ms + step_ms,
-                step_ms=step_ms,
-                kind="p1_prefill",
-                p0_convs=[],
-                p1_convs=[f"{draft_req.conversation_id}:t{draft_req.turn_id}"],
-            )
-
             conv = self.conversations.get(draft_req.conversation_id)
             key = (draft_req.conversation_id, draft_req.turn_id)
-            emitted_n = len(seq_state.generated_tokens)
-            self._turn_drafted_counts[key] = self._turn_drafted_counts.get(key, 0) + emitted_n
-            if conv is not None and conv.active_draft_version == draft_req.partial_version:
-                conv.active_draft_tokens = list(seq_state.generated_tokens)
-            draft_req.remaining_budget -= emitted_n
+
+            if draft_req.prior_draft_tokens:
+                ver_res, seq_state = self.engine.verify_and_prefill_final(
+                    request_id=draft_req.request_id,
+                    history=draft_req.history,
+                    final_text=draft_req.partial_text,
+                    draft_tokens=draft_req.prior_draft_tokens,
+                    max_new_tokens=self.max_new_tokens,
+                    reuse_prompt_cache=True,
+                    is_foreground=False,
+                )
+                draft_req.seq_state = seq_state
+                step_ms = max(0.1, ver_res.prefill_time_ms)
+                self._recent_step_ms = step_ms
+                self._record_step(
+                    start_ms=now_ms,
+                    end_ms=now_ms + step_ms,
+                    step_ms=step_ms,
+                    kind="p1_verify",
+                    p0_convs=[],
+                    p1_convs=[f"{draft_req.conversation_id}:t{draft_req.turn_id}"],
+                )
+                rejected = max(0, len(draft_req.prior_draft_tokens) - ver_res.accepted_count)
+                bonus_emitted = max(0, len(seq_state.generated_tokens) - ver_res.accepted_count)
+                self._turn_canceled_counts[key] = self._turn_canceled_counts.get(key, 0) + rejected
+                self._turn_drafted_counts[key] = self._turn_drafted_counts.get(key, 0) + bonus_emitted
+                if conv is not None and conv.active_draft_version == draft_req.partial_version:
+                    conv.active_draft_tokens = list(seq_state.generated_tokens)
+                draft_req.remaining_budget = max(
+                    0,
+                    min(
+                        draft_req.remaining_budget - bonus_emitted,
+                        self.max_new_tokens - len(seq_state.generated_tokens),
+                    ),
+                )
+            else:
+                p1_max = min(self.max_new_tokens, max(1, draft_req.remaining_budget))
+                seq_state, prefill_ms = self.engine.prefill_prompt(
+                    request_id=draft_req.request_id,
+                    history=draft_req.history,
+                    text=draft_req.partial_text,
+                    is_foreground=False,
+                    max_new_tokens=p1_max,
+                )
+                draft_req.seq_state = seq_state
+                step_ms = max(0.1, prefill_ms)
+                self._recent_step_ms = step_ms
+                self._record_step(
+                    start_ms=now_ms,
+                    end_ms=now_ms + step_ms,
+                    step_ms=step_ms,
+                    kind="p1_prefill",
+                    p0_convs=[],
+                    p1_convs=[f"{draft_req.conversation_id}:t{draft_req.turn_id}"],
+                )
+
+                emitted_n = len(seq_state.generated_tokens)
+                self._turn_drafted_counts[key] = self._turn_drafted_counts.get(key, 0) + emitted_n
+                if conv is not None and conv.active_draft_version == draft_req.partial_version:
+                    conv.active_draft_tokens = list(seq_state.generated_tokens)
+                draft_req.remaining_budget = max(
+                    0,
+                    min(
+                        draft_req.remaining_budget - emitted_n,
+                        self.max_new_tokens - len(seq_state.generated_tokens),
+                    ),
+                )
 
             if draft_req.remaining_budget > 0 and not seq_state.finished:
                 self.p1_decoding.append(draft_req)
+            else:
+                self.engine.release_sequence(seq_state)
             return step_ms, completions
 
         # 3. Run one batched decode step over active P0 + P1 sequences
@@ -507,6 +566,7 @@ class PriorityGateway:
             assert req.seq_state is not None
             self._check_sentence_and_ttft(req, end_ms)
             if req.seq_state.finished:
+                self.engine.release_sequence(req.seq_state)
                 completions.append(self._finalize_foreground_request(req, end_ms))
             else:
                 still_p0.append(req)
@@ -531,6 +591,8 @@ class PriorityGateway:
                 dreq.remaining_budget -= 1
             if dreq.remaining_budget > 0 and not dreq.seq_state.finished:
                 still_p1.append(dreq)
+            else:
+                self.engine.release_sequence(dreq.seq_state)
         self.p1_decoding = still_p1
 
         return step_ms, completions

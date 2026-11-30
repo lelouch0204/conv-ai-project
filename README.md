@@ -73,8 +73,8 @@ Submit from the repository on PACE, where the prepared model cache is available:
 sbatch scripts/run_pilot.sbatch
 ```
 
-The default is a 16-turn, one-seed smoke test of four policies on RTX 6000,
-float16. It creates a job-specific output directory. Override the partition/GPU
+The default is a 16-turn, one-seed smoke test of four policies on L40S,
+bfloat16 (`ice-gpu`, `--gres=gpu:l40s:1`). It creates a job-specific output directory. Override the partition/GPU
 request to match the cluster allocation. After correctness checks pass, expand:
 
 ```bash

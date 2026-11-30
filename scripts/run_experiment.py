@@ -79,7 +79,7 @@ def _manifest(args: argparse.Namespace, trace_file: Path) -> Dict[str, Any]:
         "warmup_policy": "first W final arrivals in offered schedule; identical turn identities across policies",
         "timing": "discrete-event replay; sums engine call durations, excludes controller/formatting/logging overhead",
         "ttfs_definition": "first .?! after >=4 tokens, excluding selected abbreviations; fallback at 24 tokens or response end",
-        "backend": "synthetic roofline" if args.mode == "mock" else "completed one-token vLLM requests with prefix caching; not persistent decode requests",
+        "backend": "synthetic roofline" if args.mode == "mock" else "persistent vLLM llm_engine continuous batching with prefix-cached rank-1 verification",
         "sampling": {"temperature": 0.0, "top_p": 1.0, "top_k": -1, "min_p": 0.0,
                      "repetition_penalty": 1.0, "presence_penalty": 0.0, "frequency_penalty": 0.0},
     }
@@ -154,6 +154,11 @@ def main() -> None:
         action="store_true",
         help="Disable step-level GPU timeline JSONL output.",
     )
+    parser.add_argument(
+        "--no_verify_on_partial",
+        action="store_true",
+        help="Disable incremental verify-and-extend draft carry-over on partial updates.",
+    )
     args = parser.parse_args()
 
     if args.warmup_turns < 0 or args.target_turns <= args.warmup_turns:
@@ -214,6 +219,7 @@ def main() -> None:
         max_new_tokens=args.max_new_tokens,
         warmup_turns=args.warmup_turns,
         record_timeline=not args.no_timeline,
+        verify_on_partial=not args.no_verify_on_partial,
     )
 
     all_metrics: List[TurnMetrics] = []
