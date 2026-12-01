@@ -257,12 +257,12 @@ bash scripts/submit_stage_lmsys.sh full
 
 Smoke: one heavy-load task, four records, five policies, 128-token output cap,
 45-minute allocation. Full: three array tasks (light/intermediate/heavy, seed 1),
-100 records per policy, five policies, 2,048-token output cap, six-hour limit
+100 records per policy, five policies, 2,048-token output cap, two-hour limit
 per task. All 100 records are evaluated; synthetic engine warmup is outside
 replay and no benchmark records are excluded as offered-workload warmup.
 The default array concurrency is one GPU. For three arrival seeds use
 `SEEDS=1,2,3 bash scripts/submit_stage_lmsys.sh full` (nine tasks).
-Override `GPU_WALLTIME=08:00:00` or `MAX_PARALLEL_JOBS=2` when desired.
+Override `GPU_WALLTIME=03:00:00` or `MAX_PARALLEL_JOBS=2` when desired.
 To use an H100 on `coe-gpu` instead of the RTX 6000:
 
 ```bash
@@ -272,8 +272,11 @@ GPU_PARTITION=coe-gpu GPU_TYPE=h100 bash scripts/submit_stage_lmsys.sh full
 
 The GPU type changes; model and precision stay the same. Keep hardware
 configurations separate when interpreting latency results.
-Six hours per task is a planning allowance, not a measured runtime estimate;
-the default full array reserves at most 18 GPU-hours, and three seeds at most 54.
+Two hours per task is a shorter scheduling allowance, not a measured runtime
+guarantee. The default full array can allocate at most six GPU-hours, and three
+seeds at most 18. Completed policies are saved as the run proceeds, but a timeout
+can interrupt the current policy or final reference checks; such a run is
+incomplete and must not be treated as validated results.
 
 Tasks continue under Slurm after the terminal/session closes. Logs and artifacts
 are under `results/stage_lmsys/`, with separate task directories, full prompt
@@ -316,4 +319,4 @@ GPU_PARTITION=coe-gpu GPU_TYPE=h100 GPU_EXCLUDE_NODES=atl1-1-03-010-25-0 \
 ```
 
 This command has not been submitted automatically. It creates three tasks with
-six-hour limits and one GPU at a time; add `SEEDS=1,2,3` for nine tasks.
+two-hour limits and one GPU at a time; add `SEEDS=1,2,3` for nine tasks.
