@@ -19,7 +19,7 @@ module load python/3.12.5
 export PATH="$HOME/scratch/.tools/conv-ai-uv/bin:$HOME/.local/bin:$PATH"
 export UV_CACHE_DIR="${UV_CACHE_DIR:-$HOME/scratch/.cache/uv}"
 export HF_HOME="${HF_HOME:-$HOME/scratch/.cache/huggingface}"
-export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/scratch/.cache/stage-rtx6000}"
+export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/scratch/.cache/stage-${GPU_TYPE:-rtx_6000}}"
 export HF_HUB_OFFLINE=1 VLLM_BATCH_INVARIANT=0 PYTHONUNBUFFERED=1
 export STAGE_MODEL_METADATA="${STAGE_MODEL_METADATA:-$PWD/results/stage_lmsys/model.json}"
 IFS=',' read -r -a stage_loads <<< "${LOADS:-light,intermediate,heavy}"
@@ -41,11 +41,13 @@ from pathlib import Path
 info = json.loads(Path(os.environ['STAGE_MODEL_METADATA']).read_text())
 print(info['model'])
 print(info['revision'])
+print(Path(info['snapshot']).parents[2])
 PY
 )
-if (( ${#stage_model[@]} != 2 )); then
+if (( ${#stage_model[@]} != 3 )); then
   echo "Run bash scripts/prepare_stage_pace.sh first to cache and pin the model" >&2; exit 2
 fi
+export HF_HUB_CACHE="${stage_model[2]}"
 cp "$STAGE_MODEL_METADATA" "$stage_out/model.json"
 git rev-parse HEAD > "$stage_out/code_commit.txt"
 git status --short > "$stage_out/git_status.txt"

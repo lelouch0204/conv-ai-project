@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 mkdir -p results/stage_lmsys
+export GPU_PARTITION="${GPU_PARTITION:-ice-gpu}" GPU_TYPE="${GPU_TYPE:-rtx_6000}"
 export RUN_KIND="${1:-smoke}"
 case "$RUN_KIND" in
   smoke)
@@ -21,8 +22,9 @@ IFS=',' read -r -a stage_loads <<< "$LOADS"
 IFS=',' read -r -a stage_seeds <<< "$SEEDS"
 stage_last_task=$(( ${#stage_loads[@]} * ${#stage_seeds[@]} - 1 ))
 stage_job=$(sbatch --parsable --chdir="$PWD" --export=ALL \
+  --partition="$GPU_PARTITION" --gres="gpu:${GPU_TYPE}:1" \
   --array="0-${stage_last_task}%${MAX_PARALLEL_JOBS:-1}" --time="$stage_walltime" \
   scripts/run_stage_lmsys.sbatch)
-echo "Submitted job array $stage_job ($RUN_KIND, $((stage_last_task + 1)) tasks, $stage_walltime per task)."
+echo "Submitted job array $stage_job ($RUN_KIND, $GPU_PARTITION/$GPU_TYPE, $((stage_last_task + 1)) tasks, $stage_walltime per task)."
 echo "Monitor: squeue -j ${stage_job%%;*}"
 echo "Logs: $PWD/results/stage_lmsys/slurm-${stage_job%%;*}_*.out"

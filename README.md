@@ -262,6 +262,15 @@ replay and no benchmark records are excluded as offered-workload warmup.
 The default array concurrency is one GPU. For three arrival seeds use
 `SEEDS=1,2,3 bash scripts/submit_stage_lmsys.sh full` (nine tasks).
 Override `GPU_WALLTIME=08:00:00` or `MAX_PARALLEL_JOBS=2` when desired.
+To use an H100 on `coe-gpu` instead of the RTX 6000:
+
+```bash
+GPU_PARTITION=coe-gpu GPU_TYPE=h100 bash scripts/submit_stage_lmsys.sh smoke
+GPU_PARTITION=coe-gpu GPU_TYPE=h100 bash scripts/submit_stage_lmsys.sh full
+```
+
+The GPU type changes; model and precision stay the same. Keep hardware
+configurations separate when interpreting latency results.
 Six hours per task is a planning allowance, not a measured runtime estimate;
 the default full array reserves at most 18 GPU-hours, and three seeds at most 54.
 
