@@ -14,7 +14,7 @@ case "$RUN_KIND" in
   full)
     export LOADS="${LOADS:-light,intermediate,heavy}" SEEDS="${SEEDS:-1}"
     export TARGET_TURNS="${TARGET_TURNS:-100}" MAX_NEW_TOKENS="${MAX_NEW_TOKENS:-2048}"
-    stage_walltime="${GPU_WALLTIME:-02:00:00}"
+    stage_walltime="${GPU_WALLTIME:-01:30:00}"
     ;;
   *) echo "Usage: bash scripts/submit_stage_lmsys.sh smoke|full" >&2; exit 2 ;;
 esac
