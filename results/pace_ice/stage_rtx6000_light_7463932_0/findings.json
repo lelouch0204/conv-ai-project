@@ -1,0 +1,83 @@
+{
+  "job": "7463932_0",
+  "state": "FAILED",
+  "exit_code": "1:0",
+  "elapsed_seconds": 4093,
+  "all_timed_conditions_completed": true,
+  "policies": 5,
+  "records_per_policy": 100,
+  "manifest_status": "invalid_outputs",
+  "dtype": "float16",
+  "gpu": "Quadro RTX 6000, 580.178.04, 23040 MiB",
+  "reference_checked_responses": 500,
+  "reference_mismatch_count": 92,
+  "reference_mismatches_by_policy": {
+    "no_draft": 18,
+    "fixed_interval": 21,
+    "load_reuse_adaptive": 19,
+    "stage_aware": 16,
+    "stage_aware_reuse": 18
+  },
+  "paired_comparisons": 400,
+  "paired_mismatches": 48,
+  "warmup_errors": 0,
+  "accounting_errors": 0,
+  "first_answer_segment_analysis": {
+    "method": "CPU token decoding with the saved Qwen tokenizer and src.engine.base.find_first_sentence_token_index(min_tokens=4, fallback_tokens=24); use response completion when no boundary is found",
+    "reference_comparisons": 500,
+    "reference_segment_mismatches": 0,
+    "paired_comparisons": 400,
+    "paired_segment_mismatches": 0,
+    "note": "This is the harness TTFS segment proxy, not necessarily a complete natural-language sentence."
+  },
+  "response_token_volume_by_policy": {
+    "no_draft": 29644,
+    "fixed_interval": 28930,
+    "load_reuse_adaptive": 29433,
+    "stage_aware": 29188,
+    "stage_aware_reuse": 29711
+  },
+  "interpretation": "All timed runs completed; strict full-response equality failed. Differences occur after the metric segment in this sample. This is consistent with fp16 serving-path differences but no controlled numerical root-cause experiment was performed. Different response tails also change shared-GPU work, so these are diagnostic results under the original full-output contract.",
+  "run_intervals": [
+    {
+      "policy": "no_draft",
+      "load": "light",
+      "seed": 1,
+      "started_utc": "2026-12-01T20:13:41.266549+00:00",
+      "completed_utc": "2026-12-01T20:21:10.841729+00:00",
+      "wall_seconds": 449.5751842139289
+    },
+    {
+      "policy": "fixed_interval",
+      "load": "light",
+      "seed": 1,
+      "started_utc": "2026-12-01T20:21:11.013941+00:00",
+      "completed_utc": "2026-12-01T20:32:05.909942+00:00",
+      "wall_seconds": 654.8960064910352
+    },
+    {
+      "policy": "load_reuse_adaptive",
+      "load": "light",
+      "seed": 1,
+      "started_utc": "2026-12-01T20:32:06.379546+00:00",
+      "completed_utc": "2026-12-01T20:41:47.235494+00:00",
+      "wall_seconds": 580.8559501790442
+    },
+    {
+      "policy": "stage_aware",
+      "load": "light",
+      "seed": 1,
+      "started_utc": "2026-12-01T20:41:47.842767+00:00",
+      "completed_utc": "2026-12-01T20:50:43.672786+00:00",
+      "wall_seconds": 535.8300259108655
+    },
+    {
+      "policy": "stage_aware_reuse",
+      "load": "light",
+      "seed": 1,
+      "started_utc": "2026-12-01T20:50:44.484170+00:00",
+      "completed_utc": "2026-12-01T20:59:27.443571+00:00",
+      "wall_seconds": 522.959405709058
+    }
+  ]
+}

@@ -28,7 +28,10 @@ live ASR, TTS, or interactive examiner yet.
 All policies use the same gateway and verification path. Kernel calls already
 in flight cannot be preempted. The adaptive policy is a conservative first
 controller; it has not been tuned. The bounded H100 smoke check described below
-passes for the sampled configuration; full-benchmark results remain pending.
+passes for the sampled configuration. The full RTX 6000 sweep completed all 15
+conditions but failed full-output equivalence at every load. See the
+[experiment report](STAGE_AWARE_EXPERIMENT_REPORT.md) for policies, setup,
+diagnostic results, timing limitations, and next experiments.
 
 ## Setup and checks
 
@@ -112,8 +115,14 @@ The fixes reject missing rank-1 verification scores, cap accepted output length,
 and make unpenalized greedy sampling explicit. The cause of the recorded GPU
 divergence still needs hardware diagnosis; CPU stubs do not establish its fix.
 
-The native vLLM gateway advances resident decoding and pending chunked prefills
-or verification through one `llm_engine.step()` at a time. Admitting a new
+The native vLLM gateway collects resident decoding and pending chunked prefills
+or verification through one frontend `llm_engine.step()` call at a time. In the
+installed vLLM 0.34.0 multiprocessing backend, EngineCore runs independently and
+the frontend reads its output queue. A frontend call is therefore not evidence
+of exactly one synchronized GPU step; its duration is not a measured GPU kernel
+cost. This also limits the online decode-cost estimator and replay clock. See
+the experiment report for the source inspection and required timing work.
+Admitting a new
 foreground request preserves unrelated foreground requests. Intermediate drafts
 are canceled at input-update/end boundaries; only final-prompt verified tokens
 enter the answer. Verification and continuation remain separate requests.

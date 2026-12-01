@@ -1,0 +1,9 @@
+7463932_0|FAILED|01:08:13|4093|1:0|billing=4,cpu=4,gres/gpu:rtx_6000=1,gres/gpu=1,mem=32G,node=1|atl1-1-01-005-5-0
+7463932_0.batch|FAILED|01:08:13|4093|1:0|cpu=4,gres/gpu:rtx_6000=1,gres/gpu=1,mem=32G,node=1|atl1-1-01-005-5-0
+7463932_0.extern|COMPLETED|01:08:13|4093|0:0|billing=4,cpu=4,gres/gpu:rtx_6000=1,gres/gpu=1,mem=32G,node=1|atl1-1-01-005-5-0
+7463932_1|FAILED|00:40:49|2449|1:0|billing=4,cpu=4,gres/gpu:rtx_6000=1,gres/gpu=1,mem=32G,node=1|atl1-1-01-005-5-0
+7463932_1.batch|FAILED|00:40:49|2449|1:0|cpu=4,gres/gpu:rtx_6000=1,gres/gpu=1,mem=32G,node=1|atl1-1-01-005-5-0
+7463932_1.extern|COMPLETED|00:40:49|2449|0:0|billing=4,cpu=4,gres/gpu:rtx_6000=1,gres/gpu=1,mem=32G,node=1|atl1-1-01-005-5-0
+7463932_2|FAILED|00:38:26|2306|1:0|billing=4,cpu=4,gres/gpu:rtx_6000=1,gres/gpu=1,mem=32G,node=1|atl1-1-01-005-5-0
+7463932_2.batch|FAILED|00:38:26|2306|1:0|cpu=4,gres/gpu:rtx_6000=1,gres/gpu=1,mem=32G,node=1|atl1-1-01-005-5-0
+7463932_2.extern|COMPLETED|00:38:26|2306|0:0|billing=4,cpu=4,gres/gpu:rtx_6000=1,gres/gpu=1,mem=32G,node=1|atl1-1-01-005-5-0

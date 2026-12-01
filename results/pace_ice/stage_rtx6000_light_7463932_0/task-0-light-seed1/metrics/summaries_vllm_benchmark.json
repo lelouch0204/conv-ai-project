@@ -1,0 +1,162 @@
+[
+  {
+    "policy_name": "no_draft",
+    "load_regime": "light",
+    "arrival_rate_rps": 0.25,
+    "seed": 1,
+    "num_turns": 100,
+    "warmup_turns": 0,
+    "ttfs_p50_ms": 732.45,
+    "ttfs_p95_ms": 954.8,
+    "ttfs_mean_ms": 668.04,
+    "ttft_p50_ms": 124.66,
+    "ttft_p95_ms": 150.53,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 3.0,
+    "goodput_turns_per_sec": 0.005,
+    "goodput_tokens_per_sec": 46.05,
+    "total_drafted_tokens": 0,
+    "total_accepted_tokens": 0,
+    "total_canceled_tokens": 0,
+    "mean_acceptance_rate": 0.0,
+    "mean_p0_queue_wait_ms": 13.4,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 643743.94,
+    "by_family": {
+      "lmsys": {
+        "count": 100.0,
+        "ttfs_p50_ms": 732.45,
+        "ttfs_p95_ms": 954.8,
+        "acceptance_rate": 0.0
+      }
+    }
+  },
+  {
+    "policy_name": "fixed_interval",
+    "load_regime": "light",
+    "arrival_rate_rps": 0.25,
+    "seed": 1,
+    "num_turns": 100,
+    "warmup_turns": 0,
+    "ttfs_p50_ms": 565.93,
+    "ttfs_p95_ms": 1194.93,
+    "ttfs_mean_ms": 639.62,
+    "ttft_p50_ms": 139.86,
+    "ttft_p95_ms": 180.85,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 14.0,
+    "goodput_turns_per_sec": 0.022,
+    "goodput_tokens_per_sec": 44.96,
+    "total_drafted_tokens": 23287,
+    "total_accepted_tokens": 712,
+    "total_canceled_tokens": 22575,
+    "mean_acceptance_rate": 0.0306,
+    "mean_p0_queue_wait_ms": 27.71,
+    "timeout_count": 1,
+    "total_sim_duration_ms": 643512.29,
+    "by_family": {
+      "lmsys": {
+        "count": 100.0,
+        "ttfs_p50_ms": 565.93,
+        "ttfs_p95_ms": 1194.93,
+        "acceptance_rate": 0.0306
+      }
+    }
+  },
+  {
+    "policy_name": "load_reuse_adaptive",
+    "load_regime": "light",
+    "arrival_rate_rps": 0.25,
+    "seed": 1,
+    "num_turns": 100,
+    "warmup_turns": 0,
+    "ttfs_p50_ms": 716.16,
+    "ttfs_p95_ms": 989.8,
+    "ttfs_mean_ms": 673.39,
+    "ttft_p50_ms": 129.85,
+    "ttft_p95_ms": 156.04,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 3.0,
+    "goodput_turns_per_sec": 0.005,
+    "goodput_tokens_per_sec": 45.74,
+    "total_drafted_tokens": 3595,
+    "total_accepted_tokens": 91,
+    "total_canceled_tokens": 3504,
+    "mean_acceptance_rate": 0.0253,
+    "mean_p0_queue_wait_ms": 17.01,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 643474.19,
+    "by_family": {
+      "lmsys": {
+        "count": 100.0,
+        "ttfs_p50_ms": 716.16,
+        "ttfs_p95_ms": 989.8,
+        "acceptance_rate": 0.0253
+      }
+    }
+  },
+  {
+    "policy_name": "stage_aware",
+    "load_regime": "light",
+    "arrival_rate_rps": 0.25,
+    "seed": 1,
+    "num_turns": 100,
+    "warmup_turns": 0,
+    "ttfs_p50_ms": 692.18,
+    "ttfs_p95_ms": 931.63,
+    "ttfs_mean_ms": 631.71,
+    "ttft_p50_ms": 124.51,
+    "ttft_p95_ms": 148.96,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 5.0,
+    "goodput_turns_per_sec": 0.008,
+    "goodput_tokens_per_sec": 45.34,
+    "total_drafted_tokens": 2886,
+    "total_accepted_tokens": 112,
+    "total_canceled_tokens": 2774,
+    "mean_acceptance_rate": 0.0388,
+    "mean_p0_queue_wait_ms": 16.78,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 643699.43,
+    "by_family": {
+      "lmsys": {
+        "count": 100.0,
+        "ttfs_p50_ms": 692.18,
+        "ttfs_p95_ms": 931.63,
+        "acceptance_rate": 0.0388
+      }
+    }
+  },
+  {
+    "policy_name": "stage_aware_reuse",
+    "load_regime": "light",
+    "arrival_rate_rps": 0.25,
+    "seed": 1,
+    "num_turns": 100,
+    "warmup_turns": 0,
+    "ttfs_p50_ms": 694.32,
+    "ttfs_p95_ms": 934.11,
+    "ttfs_mean_ms": 633.25,
+    "ttft_p50_ms": 120.83,
+    "ttft_p95_ms": 147.56,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 5.0,
+    "goodput_turns_per_sec": 0.008,
+    "goodput_tokens_per_sec": 46.15,
+    "total_drafted_tokens": 1834,
+    "total_accepted_tokens": 109,
+    "total_canceled_tokens": 1725,
+    "mean_acceptance_rate": 0.0594,
+    "mean_p0_queue_wait_ms": 14.42,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 643855.22,
+    "by_family": {
+      "lmsys": {
+        "count": 100.0,
+        "ttfs_p50_ms": 694.32,
+        "ttfs_p95_ms": 934.11,
+        "acceptance_rate": 0.0594
+      }
+    }
+  }
+]

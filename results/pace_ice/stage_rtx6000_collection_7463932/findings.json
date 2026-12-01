@@ -1,0 +1,95 @@
+{
+  "job_array": 7463932,
+  "all_tasks_finished": true,
+  "all_timed_runs_finished": true,
+  "all_output_checks_passed": false,
+  "responses": 1500,
+  "reference_mismatches": 241,
+  "paired_comparisons": 1200,
+  "paired_mismatches": 162,
+  "allocated_gpu_hours": 2.457777777777778,
+  "gpu": "Quadro RTX 6000",
+  "dtype": "float16",
+  "arrival_seeds": [
+    1
+  ],
+  "tasks": [
+    {
+      "task": 0,
+      "load": "light",
+      "state": "FAILED",
+      "exit_code": "1:0",
+      "elapsed": "01:08:13",
+      "elapsed_seconds": 4093,
+      "completed_policies": 5,
+      "responses": 500,
+      "reference_mismatches": 92,
+      "paired_comparisons": 400,
+      "paired_mismatches": 48,
+      "reference_mismatches_by_policy": {
+        "no_draft": 18,
+        "fixed_interval": 21,
+        "load_reuse_adaptive": 19,
+        "stage_aware": 16,
+        "stage_aware_reuse": 18
+      },
+      "first_answer_segment_reference_mismatches": 0,
+      "first_answer_segment_paired_mismatches": 0,
+      "accounting_errors": 0,
+      "warmup_errors": 0,
+      "artifacts": "results/pace_ice/stage_rtx6000_light_7463932_0"
+    },
+    {
+      "task": 1,
+      "load": "intermediate",
+      "state": "FAILED",
+      "exit_code": "1:0",
+      "elapsed": "00:40:49",
+      "elapsed_seconds": 2449,
+      "completed_policies": 5,
+      "responses": 500,
+      "reference_mismatches": 77,
+      "paired_comparisons": 400,
+      "paired_mismatches": 61,
+      "reference_mismatches_by_policy": {
+        "no_draft": 15,
+        "fixed_interval": 16,
+        "load_reuse_adaptive": 17,
+        "stage_aware": 14,
+        "stage_aware_reuse": 15
+      },
+      "first_answer_segment_reference_mismatches": 0,
+      "first_answer_segment_paired_mismatches": 0,
+      "accounting_errors": 0,
+      "warmup_errors": 0,
+      "artifacts": "results/pace_ice/stage_rtx6000_intermediate_7463932_1"
+    },
+    {
+      "task": 2,
+      "load": "heavy",
+      "state": "FAILED",
+      "exit_code": "1:0",
+      "elapsed": "00:38:26",
+      "elapsed_seconds": 2306,
+      "completed_policies": 5,
+      "responses": 500,
+      "reference_mismatches": 72,
+      "paired_comparisons": 400,
+      "paired_mismatches": 53,
+      "reference_mismatches_by_policy": {
+        "no_draft": 18,
+        "fixed_interval": 11,
+        "load_reuse_adaptive": 13,
+        "stage_aware": 13,
+        "stage_aware_reuse": 17
+      },
+      "first_answer_segment_reference_mismatches": 3,
+      "first_answer_segment_paired_mismatches": 4,
+      "accounting_errors": 0,
+      "warmup_errors": 0,
+      "artifacts": "results/pace_ice/stage_rtx6000_heavy_7463932_2"
+    }
+  ],
+  "first_answer_segment_method": "Saved Qwen tokenizer + find_first_sentence_token_index(min_tokens=4, fallback_tokens=24), falling back to response completion; this is the harness TTFS proxy, not necessarily a complete sentence.",
+  "interpretation": "All results retained as diagnostics: strict full-response equality fails in every task; heavy load also has first-answer-segment differences. These are not fully equivalent-output latency comparisons."
+}

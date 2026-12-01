@@ -1,0 +1,11 @@
+{
+  "device": "Quadro RTX 6000",
+  "capability": [
+    7,
+    5
+  ],
+  "visible_devices": "GPU-39800318-0cca-cdb2-caf5-4eabf17048f2",
+  "torch": "2.14.0+cu130",
+  "cuda": "13.0",
+  "passed": true
+}
