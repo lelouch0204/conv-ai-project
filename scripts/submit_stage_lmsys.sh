@@ -21,8 +21,13 @@ esac
 IFS=',' read -r -a stage_loads <<< "$LOADS"
 IFS=',' read -r -a stage_seeds <<< "$SEEDS"
 stage_last_task=$(( ${#stage_loads[@]} * ${#stage_seeds[@]} - 1 ))
+stage_resource_options=()
+if [[ -n "${GPU_EXCLUDE_NODES:-}" ]]; then
+  stage_resource_options+=(--exclude="$GPU_EXCLUDE_NODES")
+fi
 stage_job=$(sbatch --parsable --chdir="$PWD" --export=ALL \
   --partition="$GPU_PARTITION" --gres="gpu:${GPU_TYPE}:1" \
+  "${stage_resource_options[@]}" \
   --array="0-${stage_last_task}%${MAX_PARALLEL_JOBS:-1}" --time="$stage_walltime" \
   scripts/run_stage_lmsys.sbatch)
 echo "Submitted job array $stage_job ($RUN_KIND, $GPU_PARTITION/$GPU_TYPE, $((stage_last_task + 1)) tasks, $stage_walltime per task)."

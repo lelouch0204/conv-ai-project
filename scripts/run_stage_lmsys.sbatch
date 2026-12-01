@@ -65,10 +65,13 @@ trap stage_cleanup EXIT
 # PACE cgroups can remap GPU indexes; Slurm's global number is not an NVML
 # index inside the job. This allocation requests one GPU, so select its UUID.
 read -r stage_gpu_uuid < <(nvidia-smi --query-gpu=uuid --format=csv,noheader)
+export CUDA_VISIBLE_DEVICES="$stage_gpu_uuid"
+nvidia-smi --id="$stage_gpu_uuid" --query-gpu=uuid,compute_mode --format=csv
 nvidia-smi --id="$stage_gpu_uuid" \
   --query-gpu=timestamp,uuid,utilization.gpu,utilization.memory,memory.used,memory.total,power.draw \
   --format=csv --loop=1 > "$stage_out/gpu_telemetry.csv" 2> "$stage_out/gpu_telemetry.err" &
 stage_monitor_pid=$!
+uv run --no-sync python scripts/check_cuda.py --output "$stage_out/cuda_preflight.json"
 uv run --no-sync python scripts/build_lmsys_traces.py --full_benchmark \
   --output_dir "$stage_out/data"
 stage_options=()
