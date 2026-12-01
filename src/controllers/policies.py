@@ -121,8 +121,14 @@ _CONTROLLER_REGISTRY: Dict[str, Any] = {
 def make_controller(name: str, **kwargs: Any) -> BaseController:
     """Instantiate a baseline controller by policy name."""
     key = name.strip().lower()
+    if key == "stage_aware":
+        from src.controllers.stage_aware import StageAwareController
+        return StageAwareController(**kwargs)
+    if key == "stage_aware_reuse":
+        from src.controllers.stage_aware import StageAwareReuseController
+        return StageAwareReuseController(**kwargs)
     if key not in _CONTROLLER_REGISTRY:
-        valid = ", ".join(sorted(_CONTROLLER_REGISTRY.keys()))
+        valid = ", ".join(sorted(list(_CONTROLLER_REGISTRY) + ["stage_aware", "stage_aware_reuse"]))
         raise ValueError(f"Unknown controller {name!r}. Valid names: {valid}")
     cls = _CONTROLLER_REGISTRY[key]
     return cls(**kwargs)

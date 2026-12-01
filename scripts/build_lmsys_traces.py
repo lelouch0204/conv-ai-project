@@ -10,7 +10,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.data import build_lmsys_dataset
+from src.data import build_lmsys_dataset, build_lmsys_benchmark
 
 
 def main() -> None:
@@ -29,6 +29,8 @@ def main() -> None:
     parser.add_argument("--dev_fraction", type=float, default=0.5)
     parser.add_argument("--chars_per_minute", type=float, default=600.0)
     parser.add_argument("--partial_interval_ms", type=float, default=250.0)
+    parser.add_argument("--full_benchmark", action="store_true",
+                        help="Write benchmark.jsonl with all original records, duplicates and system prompt")
     parser.add_argument(
         "--include_system_prompt",
         action="store_true",
@@ -40,6 +42,11 @@ def main() -> None:
         help="Do not deduplicate normalized prompts before splitting (may fail split isolation).",
     )
     args = parser.parse_args()
+    if args.full_benchmark:
+        traces = build_lmsys_benchmark(args.output_dir, args.source,
+                                       args.chars_per_minute, args.partial_interval_ms)
+        print(f"Built {len(traces)} complete LMSYS benchmark records under {args.output_dir}")
+        return
 
     dev_traces, held_traces = build_lmsys_dataset(
         output_dir=args.output_dir,

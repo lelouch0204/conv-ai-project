@@ -201,7 +201,7 @@ class TestCorrectness(unittest.TestCase):
             manifest = json.loads((Path(tmp) / "manifest_mock_dev.json").read_text())
             self.assertEqual(manifest["status"], "validated")
             validation = json.loads((Path(tmp) / "validation_mock_dev.json").read_text())
-            self.assertEqual(validation["reference_checked_turns"], 40)
+            self.assertEqual(validation["reference_checked_turns"], 60)
             self.assertEqual(validation["reference_mismatches"], [])
             retry = subprocess.run(cmd, capture_output=True, text=True, env=os.environ.copy())
             self.assertNotEqual(retry.returncode, 0)

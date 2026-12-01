@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 from src.engine.base import (
     ActiveSequenceState,
     BaseLLMEngine,
+    PendingPrefill,
     VerificationResult,
 )
 
@@ -43,6 +44,8 @@ class VLLMEngine(BaseLLMEngine):
         sampling_params_cls: Any = None,
         revision: Optional[str] = None,
         collect_request_metrics: bool = False,
+        max_num_batched_tokens: int = 512,
+        max_num_seqs: int = 8,
     ) -> None:
         if llm is None or sampling_params_cls is None:
             from vllm import LLM, SamplingParams
@@ -60,6 +63,9 @@ class VLLMEngine(BaseLLMEngine):
                     tokenizer_revision=revision,
                     generation_config="vllm",
                     disable_log_stats=not collect_request_metrics,
+                    enable_chunked_prefill=True,
+                    max_num_batched_tokens=max_num_batched_tokens,
+                    max_num_seqs=max_num_seqs,
                 )
 
         self.llm = llm
@@ -70,6 +76,17 @@ class VLLMEngine(BaseLLMEngine):
         self.stop_token_ids: Set[int] = self._collect_stop_token_ids()
         self._engine_req_counter: int = 0
         self._active_engine_reqs: Dict[str, ActiveSequenceState] = {}
+        self._pending_engine_reqs: Dict[str, PendingPrefill] = {}
+
+    @property
+    def supports_batch_prefill(self) -> bool:
+        return self._has_persistent_engine()
+
+    def estimate_prompt_tokens(self, history: Sequence[Dict[str, str]], text: str) -> int:
+        return len(self._format_prompt_ids(history, text))
+
+    def needs_resume_prefill(self, seq: ActiveSequenceState) -> bool:
+        return seq.backend_state.engine_req_id is None and not seq.finished
 
     def _has_persistent_engine(self) -> bool:
         engine_obj = getattr(self.llm, "llm_engine", None)
@@ -100,6 +117,8 @@ class VLLMEngine(BaseLLMEngine):
     def _abort_all_engine_requests(self) -> None:
         if self._active_engine_reqs:
             self._abort_engine_req_ids(list(self._active_engine_reqs.keys()))
+        for pending in list(self._pending_engine_reqs.values()):
+            self.cancel_prefill(pending)
 
     def release_sequence(self, seq: Optional[ActiveSequenceState]) -> None:
         if seq is None or not isinstance(seq.backend_state, _VLLMBackendState):
@@ -387,6 +406,16 @@ class VLLMEngine(BaseLLMEngine):
         params = self._greedy_params(max_tokens=1, **scoring_options)
         req_out, elapsed_ms = self._run_single_request(full_ids, params)
 
+        return self._verified_state(request_id, prompt_ids, all_draft_ids,
+                                    max_new_tokens, req_out, elapsed_ms, is_foreground)
+
+    def _verified_state(self, request_id: str, prompt_ids: List[int],
+                        all_draft_ids: List[int], max_new_tokens: int,
+                        req_out: Any, elapsed_ms: float, is_foreground: bool
+                        ) -> Tuple[VerificationResult, ActiveSequenceState]:
+        prompt_len = len(prompt_ids)
+        draft_ids = all_draft_ids[:max_new_tokens]
+
         prompt_lps = getattr(req_out, "prompt_logprobs", None) or []
         accepted_count = 0
         mismatched_greedy: Optional[int] = None
@@ -443,6 +472,122 @@ class VLLMEngine(BaseLLMEngine):
             request_metrics=self._request_metrics(req_out) if self.collect_request_metrics else None,
         )
         return ver_res, state
+
+    def begin_prefill(self, request_id, history, text, is_foreground,
+                      max_new_tokens, draft_tokens=None) -> PendingPrefill:
+        if not self.supports_batch_prefill:
+            raise RuntimeError("Native batched prefill requires vLLM llm_engine.")
+        if max_new_tokens < 1:
+            raise ValueError("max_new_tokens must be positive")
+        prompt_ids = self._format_prompt_ids(history, text)
+        drafts = None if draft_tokens is None else list(draft_tokens)
+        params = self._greedy_params(max_tokens=max_new_tokens)
+        full_ids = prompt_ids
+        if drafts is not None:
+            options = {"prompt_logprobs": 1}
+            if prompt_ids and drafts:
+                options.update(prompt_logprob_start=len(prompt_ids) - 1,
+                               skip_reading_prefix_cache=False)
+            params = self._greedy_params(max_tokens=1, **options)
+            full_ids = prompt_ids + drafts[:max_new_tokens]
+        rid = self._next_engine_req_id()
+        pending = PendingPrefill(request_id, {
+            "rid": rid, "prompt_ids": prompt_ids, "drafts": drafts,
+            "max_new_tokens": max_new_tokens, "foreground": is_foreground,
+            "elapsed_ms": 0.0,
+        })
+        self.llm.llm_engine.add_request(rid, {"prompt_token_ids": full_ids}, params)
+        self._pending_engine_reqs[rid] = pending
+        return pending
+
+    def cancel_prefill(self, pending: PendingPrefill) -> None:
+        rid = pending.backend_state["rid"]
+        if self._pending_engine_reqs.pop(rid, None) is not None:
+            self.llm.llm_engine.abort_request([rid])
+
+    def _consume_decode(self, seq: ActiveSequenceState, out: Any) -> None:
+        backend = seq.backend_state
+        tokens = list(out.outputs[0].token_ids)
+        for token in tokens[backend.engine_emitted_count:]:
+            if token in self.stop_token_ids:
+                seq.finished = True
+                break
+            if len(seq.generated_tokens) >= backend.max_new_tokens:
+                seq.finished = True
+                break
+            seq.generated_tokens.append(int(token))
+            backend.context_ids.append(int(token))
+        backend.engine_emitted_count = len(tokens)
+        seq.finished = (seq.finished or bool(getattr(out, "finished", False))
+                        or len(seq.generated_tokens) >= backend.max_new_tokens)
+        if seq.finished:
+            rid = backend.engine_req_id
+            self._active_engine_reqs.pop(rid, None)
+            backend.engine_req_id = None
+            backend.engine_emitted_count = 0
+            if not getattr(out, "finished", False):
+                self.llm.llm_engine.abort_request([rid])
+
+    def advance_batch(self, sequences, prefills) -> float:
+        """One native tick: prefills coexist with resident foreground decodes.
+
+        Unselected background sequences are explicitly aborted. Their subsequent
+        resumption needs a prefill and must pass the gateway's prefill gate.
+        """
+        live = [s for s in sequences if not s.finished]
+        wanted = {s.backend_state.engine_req_id for s in live}
+        self._abort_engine_req_ids([rid for rid in self._active_engine_reqs if rid not in wanted])
+        wanted_pending = {p.backend_state["rid"] for p in prefills}
+        for rid, pending in list(self._pending_engine_reqs.items()):
+            if rid not in wanted_pending:
+                self.cancel_prefill(pending)
+        for seq in live:
+            backend = seq.backend_state
+            if backend.engine_req_id is None:
+                rid = self._next_engine_req_id()
+                self.llm.llm_engine.add_request(
+                    rid, {"prompt_token_ids": list(backend.context_ids)},
+                    self._greedy_params(max_tokens=max(1, backend.max_new_tokens - len(seq.generated_tokens))),
+                )
+                backend.engine_req_id = rid
+                backend.engine_emitted_count = 0
+                self._active_engine_reqs[rid] = seq
+        if not live and not prefills:
+            return 0.0
+        started = time.perf_counter()
+        outputs = self.llm.llm_engine.step()
+        elapsed_ms = (time.perf_counter() - started) * 1000.0
+        for pending in prefills:
+            pending.backend_state["elapsed_ms"] += elapsed_ms
+        for out in outputs:
+            rid = out.request_id
+            seq = self._active_engine_reqs.get(rid)
+            if seq is not None:
+                self._consume_decode(seq, out)
+                continue
+            pending = self._pending_engine_reqs.get(rid)
+            if pending is None:
+                raise RuntimeError(f"Unexpected native vLLM request {rid}")
+            tokens = list(out.outputs[0].token_ids)
+            if not tokens and not getattr(out, "finished", False):
+                continue  # chunked prefill has not produced a token yet
+            info = pending.backend_state
+            if info["drafts"] is not None:
+                if not getattr(out, "finished", False):
+                    continue
+                pending.verification, pending.sequence = self._verified_state(
+                    pending.request_id, info["prompt_ids"], info["drafts"],
+                    info["max_new_tokens"], out, info["elapsed_ms"], info["foreground"],
+                )
+            else:
+                backend = _VLLMBackendState(list(info["prompt_ids"]), info["max_new_tokens"], rid)
+                seq = ActiveSequenceState(pending.request_id, info["foreground"],
+                                          len(info["prompt_ids"]), backend_state=backend)
+                self._active_engine_reqs[rid] = seq
+                self._consume_decode(seq, out)
+                pending.sequence = seq
+            self._pending_engine_reqs.pop(rid, None)
+        return elapsed_ms
 
     def decode_step(
         self,

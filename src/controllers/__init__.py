@@ -15,6 +15,7 @@ from src.controllers.policies import (
     ReuseOnlyController,
     make_controller,
 )
+from src.controllers.stage_aware import StageAwareController, StageAwareReuseController
 
 __all__ = [
     "BaseController",
@@ -27,5 +28,7 @@ __all__ = [
     "FixedIntervalController",
     "LoadReuseAdaptiveController",
     "ReuseOnlyController",
+    "StageAwareController",
+    "StageAwareReuseController",
     "make_controller",
 ]

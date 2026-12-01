@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Deque, Dict, List, Optional, Sequence, Tuple
 
 from src.controllers.base import (
@@ -14,6 +14,7 @@ from src.controllers.base import (
 from src.engine.base import (
     ActiveSequenceState,
     BaseLLMEngine,
+    PendingPrefill,
     VerificationResult,
     find_first_sentence_token_index,
 )
@@ -39,6 +40,7 @@ class _ForegroundRequest:
     ttft_ms: Optional[float] = None
     ttfs_ms: Optional[float] = None
     verification_result: Optional[VerificationResult] = None
+    pending: Optional[PendingPrefill] = None
 
 
 @dataclass
@@ -53,6 +55,7 @@ class _DraftRequest:
     prior_draft_tokens: List[Any] = field(default_factory=list)
     seq_state: Optional[ActiveSequenceState] = None
     canceled: bool = False
+    pending: Optional[PendingPrefill] = None
 
 
 @dataclass
@@ -94,6 +97,9 @@ class StepRecord:
     max_batch_size: int
     p0_convs: List[str]
     p1_convs: List[str]
+    prefill_requests: int = 0
+    prefill_tokens_estimate: int = 0
+    decode_sequences: int = 0
 
 
 class PriorityGateway:
@@ -109,6 +115,7 @@ class PriorityGateway:
         sentence_fallback_tokens: int = 24,
         record_trace: bool = False,
         verify_on_partial: bool = True,
+        max_live_context_tokens: int = 32768,
     ) -> None:
         self.engine = engine
         self.controller = controller
@@ -118,6 +125,7 @@ class PriorityGateway:
         self.sentence_fallback_tokens = int(sentence_fallback_tokens)
         self.record_trace = bool(record_trace)
         self.verify_on_partial = bool(verify_on_partial)
+        self.max_live_context_tokens = int(max_live_context_tokens)
         if self.max_batch_size < 1 or self.max_new_tokens < 1:
             raise ValueError("max_batch_size and max_new_tokens must be positive")
         self.step_trace: List[StepRecord] = []
@@ -138,6 +146,11 @@ class PriorityGateway:
         return self.conversations[conv_id]
 
     def get_server_state(self, now_ms: float) -> ServerState:
+        live_tokens = sum(
+            r.seq_state.prompt_tokens_len + len(r.seq_state.generated_tokens)
+            if r.seq_state is not None else self._prefill_tokens(r)
+            for r in self.p0_decoding + self.p1_decoding
+        )
         return ServerState(
             now_ms=now_ms,
             p0_queue_len=len(self.p0_waiting_prefill),
@@ -147,7 +160,22 @@ class PriorityGateway:
             current_batch_size=len(self.p0_decoding) + len(self.p1_decoding),
             max_batch_size=self.max_batch_size,
             recent_step_ms=self._recent_step_ms,
+            oldest_foreground_wait_ms=max(
+                (max(0.0, now_ms - r.utterance_end_ms) for r in self.p0_waiting_prefill), default=0.0),
+            live_context_tokens=live_tokens,
+            max_live_context_tokens=self.max_live_context_tokens,
         )
+
+    def _prefill_tokens(self, req) -> int:
+        text = req.final_text if isinstance(req, _ForegroundRequest) else req.partial_text
+        draft = req.draft_tokens if isinstance(req, _ForegroundRequest) else req.prior_draft_tokens
+        return self.engine.estimate_prompt_tokens(req.history, text) + len(draft)
+
+    def _ranked_drafts(self, requests, now_ms):
+        return sorted(requests, key=lambda r: (
+            -self.controller.draft_priority(self.conversations[r.conversation_id], now_ms),
+            r.request_id,
+        )) if getattr(self.controller, "defer_prefills", False) else list(requests)
 
     def has_work(self) -> bool:
         return bool(
@@ -180,6 +208,8 @@ class PriorityGateway:
         for req in self.p1_decoding:
             if req.conversation_id == conv_id:
                 req.canceled = True
+                if req.pending is not None:
+                    self.engine.cancel_prefill(req.pending)
                 self.engine.release_sequence(req.seq_state)
             else:
                 kept_dec.append(req)
@@ -212,7 +242,10 @@ class PriorityGateway:
         server_state = self.get_server_state(now_ms)
         decision = self.controller.decide(conv, server_state)
 
-        if decision.should_draft and decision.draft_budget_tokens > 0:
+        queued_budget = next((r.remaining_budget for r in self.p1_waiting_prefill
+                              if r.conversation_id == conversation_id), 0)
+        queued_refresh = getattr(self.controller, "defer_prefills", False) and queued_budget > 0
+        if (decision.should_draft and decision.draft_budget_tokens > 0) or queued_refresh:
             keep_prior = (
                 self.verify_on_partial
                 and not getattr(decision, "discard_existing_draft", False)
@@ -222,7 +255,10 @@ class PriorityGateway:
                 conversation_id, turn_id, discard_generated_tokens=not keep_prior
             )
             prior_tokens = list(conv.active_draft_tokens) if keep_prior else []
-            conv.last_draft_trigger_ms = now_ms
+            if not queued_refresh:
+                conv.draft_wait_since_ms = now_ms
+            if decision.should_draft:
+                conv.last_draft_trigger_ms = now_ms
             conv.active_draft_version = conv.partial_version
             draft_req = _DraftRequest(
                 request_id=f"{conversation_id}:t{turn_id}:v{conv.partial_version}",
@@ -231,7 +267,7 @@ class PriorityGateway:
                 partial_version=conv.partial_version,
                 history=[dict(m) for m in history],
                 partial_text=partial_text,
-                remaining_budget=int(decision.draft_budget_tokens),
+                remaining_budget=int(decision.draft_budget_tokens or queued_budget),
                 prior_draft_tokens=prior_tokens,
             )
             self.p1_waiting_prefill.append(draft_req)
@@ -269,6 +305,7 @@ class PriorityGateway:
         candidate_draft = list(conv.active_draft_tokens)
         conv.active_draft_tokens = []
         conv.active_draft_version = -1
+        conv.draft_wait_since_ms = None
 
         key = (conversation_id, turn_id)
         drafted_total = self._turn_drafted_counts.get(key, 0)
@@ -362,6 +399,8 @@ class PriorityGateway:
         ):
             evicted = self.p1_decoding.pop()
             evicted.canceled = True
+            if evicted.pending is not None:
+                self.engine.cancel_prefill(evicted.pending)
             self.engine.release_sequence(evicted.seq_state)
 
     def _record_step(
@@ -372,6 +411,9 @@ class PriorityGateway:
         kind: str,
         p0_convs: List[str],
         p1_convs: List[str],
+        prefill_requests: int = 0,
+        prefill_tokens_estimate: int = 0,
+        decode_sequences: int = 0,
     ) -> None:
         if not self.record_trace:
             return
@@ -388,11 +430,19 @@ class PriorityGateway:
                 max_batch_size=self.max_batch_size,
                 p0_convs=p0_convs,
                 p1_convs=p1_convs,
+                prefill_requests=prefill_requests,
+                prefill_tokens_estimate=prefill_tokens_estimate,
+                decode_sequences=decode_sequences,
             )
         )
 
     def step(self, now_ms: float) -> Tuple[float, List[TurnCompletionRecord]]:
         """Execute one GPU scheduling step and return ``(step_ms, completions)``."""
+        if self.engine.supports_batch_prefill:
+            return self._step_native(now_ms)
+        return self._step_blocking(now_ms)
+
+    def _step_blocking(self, now_ms: float) -> Tuple[float, List[TurnCompletionRecord]]:
         completions: List[TurnCompletionRecord] = []
 
         # 1. Strict Priority 0 prefill/verification when batch capacity is available
@@ -454,7 +504,16 @@ class PriorityGateway:
             and self.p1_waiting_prefill
             and (len(self.p0_decoding) + len(self.p1_decoding)) < self.max_batch_size
         ):
-            draft_req = self.p1_waiting_prefill.popleft()
+            ranked = self._ranked_drafts(self.p1_waiting_prefill, now_ms)
+            draft_req = ranked[0]
+            allowed = self.controller.allow_background_prefill(self.get_server_state(now_ms), self._prefill_tokens(draft_req))
+            if not allowed:
+                if not self.p0_decoding:
+                    self.p1_waiting_prefill.remove(draft_req)
+                    return 0.1, completions  # over-budget work: retain candidate, don't spin forever
+                return self._decode_blocking(now_ms)
+            self.p1_waiting_prefill.remove(draft_req)
+            self.conversations[draft_req.conversation_id].draft_wait_since_ms = None
             conv = self.conversations.get(draft_req.conversation_id)
             key = (draft_req.conversation_id, draft_req.turn_id)
 
@@ -480,6 +539,8 @@ class PriorityGateway:
                     p1_convs=[f"{draft_req.conversation_id}:t{draft_req.turn_id}"],
                 )
                 rejected = max(0, len(draft_req.prior_draft_tokens) - ver_res.accepted_count)
+                if conv is not None:
+                    self.controller.on_partial_verified(conv, ver_res.accepted_count, len(draft_req.prior_draft_tokens))
                 bonus_emitted = max(0, len(seq_state.generated_tokens) - ver_res.accepted_count)
                 self._turn_canceled_counts[key] = self._turn_canceled_counts.get(key, 0) + rejected
                 self._turn_drafted_counts[key] = self._turn_drafted_counts.get(key, 0) + bonus_emitted
@@ -532,6 +593,11 @@ class PriorityGateway:
             return step_ms, completions
 
         # 3. Run one batched decode step over active P0 + P1 sequences
+        return self._decode_blocking(now_ms)
+
+    def _decode_blocking(self, now_ms):
+        completions = []
+        background_allowed = self.controller.allow_background_work(self.get_server_state(now_ms))
         batch_seqs: List[ActiveSequenceState] = []
         p0_active = list(self.p0_decoding)
         for req in p0_active:
@@ -539,17 +605,23 @@ class PriorityGateway:
             batch_seqs.append(req.seq_state)
 
         remaining_slots = max(0, self.max_batch_size - len(batch_seqs)) if background_allowed else 0
-        p1_active = list(self.p1_decoding[:remaining_slots])
+        remaining_slots = min(remaining_slots, self.controller.background_decode_limit(self.get_server_state(now_ms)))
+        p1_active = self._ranked_drafts(self.p1_decoding, now_ms)[:remaining_slots]
         for dreq in p1_active:
             assert dreq.seq_state is not None
             batch_seqs.append(dreq.seq_state)
 
         if not batch_seqs:
+            if not self.p0_decoding:
+                for req in self.p1_decoding:
+                    self.engine.release_sequence(req.seq_state)
+                self.p1_decoding.clear()
             return 0.0, completions
 
         emitted_tokens, step_ms = self.engine.decode_step(batch_seqs)
         step_ms = max(0.1, step_ms)
         self._recent_step_ms = step_ms
+        self.controller.on_decode_step(len(p0_active), len(p1_active), step_ms)
         end_ms = now_ms + step_ms
         self._record_step(
             start_ms=now_ms,
@@ -558,6 +630,7 @@ class PriorityGateway:
             kind="decode",
             p0_convs=[f"{r.conversation_id}:t{r.turn_id}" for r in p0_active],
             p1_convs=[f"{d.conversation_id}:t{d.turn_id}" for d in p1_active],
+            decode_sequences=len(batch_seqs),
         )
 
         # Update P0 requests
@@ -595,4 +668,152 @@ class PriorityGateway:
                 self.engine.release_sequence(dreq.seq_state)
         self.p1_decoding = still_p1
 
+        return step_ms, completions
+
+    def _finish_draft_prefill(self, req: _DraftRequest) -> None:
+        """Account once for a completed prefill or intermediate verification."""
+        assert req.pending is not None and req.pending.sequence is not None
+        req.seq_state = req.pending.sequence
+        ver = req.pending.verification
+        conv = self.conversations.get(req.conversation_id)
+        key = (req.conversation_id, req.turn_id)
+        if ver is not None:
+            rejected = len(req.prior_draft_tokens) - ver.accepted_count
+            emitted = len(req.seq_state.generated_tokens) - ver.accepted_count
+            self._turn_canceled_counts[key] = self._turn_canceled_counts.get(key, 0) + rejected
+            if conv is not None:
+                self.controller.on_partial_verified(conv, ver.accepted_count, len(req.prior_draft_tokens))
+        else:
+            emitted = len(req.seq_state.generated_tokens)
+        self._turn_drafted_counts[key] = self._turn_drafted_counts.get(key, 0) + emitted
+        req.remaining_budget = max(0, min(req.remaining_budget - emitted,
+                                         self.max_new_tokens - len(req.seq_state.generated_tokens)))
+        self.engine.limit_sequence(req.seq_state, len(req.seq_state.generated_tokens) + req.remaining_budget)
+        if conv is not None and conv.active_draft_version == req.partial_version:
+            conv.active_draft_tokens = list(req.seq_state.generated_tokens)
+        req.pending = None
+
+    def _step_native(self, now_ms: float):
+        """Admit work and execute exactly one native tick, then return to input replay.
+
+        This leaves foreground requests resident when another request prefills.
+        Transcript/final arrivals are serviced between chunked-prefill ticks.
+        """
+        completions = []
+        if self.p0_waiting_prefill:
+            self._evict_p1_if_needed_for_p0()
+            if len(self.p0_decoding) < self.max_batch_size:
+                req = self.p0_waiting_prefill.popleft()
+                req.queue_wait_ms = max(0.0, now_ms - req.utterance_end_ms)
+                req.pending = self.engine.begin_prefill(
+                    req.request_id, req.history, req.final_text, True,
+                    self.max_new_tokens, req.draft_tokens if req.draft_tokens else None,
+                )
+                self.p0_decoding.append(req)
+
+        state = self.get_server_state(now_ms)
+        # A speculative prefill interrupted by foreground work is deferred,
+        # preserving its old candidate. It cannot resume through the decode gate.
+        for req in list(self.p1_decoding):
+            estimate = self._prefill_tokens(req)
+            existing_state = replace(state, live_context_tokens=max(0, state.live_context_tokens - estimate))
+            if req.pending is not None and not self.controller.allow_background_prefill(existing_state, estimate):
+                self.engine.cancel_prefill(req.pending)
+                req.pending = None
+                self.p1_decoding.remove(req)
+                self.p1_waiting_prefill.append(req)
+                self.conversations[req.conversation_id].draft_wait_since_ms = now_ms
+
+        state = self.get_server_state(now_ms)
+        background_cap = self.controller.background_decode_limit(state)
+        if (not self.p0_waiting_prefill and self.p1_waiting_prefill
+                and len(self.p0_decoding) + len(self.p1_decoding) < self.max_batch_size
+                and len(self.p1_decoding) < background_cap):
+            for req in self._ranked_drafts(self.p1_waiting_prefill, now_ms):
+                estimate = self._prefill_tokens(req)
+                if self.controller.allow_background_prefill(state, estimate):
+                    self.p1_waiting_prefill.remove(req)
+                    self.conversations[req.conversation_id].draft_wait_since_ms = None
+                    cap = self.max_new_tokens if req.prior_draft_tokens else min(self.max_new_tokens, req.remaining_budget)
+                    req.pending = self.engine.begin_prefill(
+                        req.request_id, req.history, req.partial_text, False, cap,
+                        req.prior_draft_tokens if req.prior_draft_tokens else None,
+                    )
+                    self.p1_decoding.append(req)
+                    break
+                if state.p0_active_count == 0:
+                    # Over-budget candidates will get another chance on a later
+                    # partial. Do not busy-wait until the final arrival.
+                    self.p1_waiting_prefill.remove(req)
+
+        state = self.get_server_state(now_ms)
+        p0 = list(self.p0_decoding)
+        candidates = self._ranked_drafts(self.p1_decoding, now_ms)
+        p1 = candidates[:self.controller.background_decode_limit(state)]
+        selected = []
+        resume_tokens = 0
+        for req in p1:
+            if req.seq_state is not None and self.engine.needs_resume_prefill(req.seq_state):
+                estimate = req.seq_state.prompt_tokens_len + len(req.seq_state.generated_tokens)
+                existing_state = replace(state, live_context_tokens=max(0, state.live_context_tokens - estimate))
+                if not self.controller.allow_background_prefill(existing_state, estimate + resume_tokens):
+                    continue
+                resume_tokens += estimate
+            selected.append(req)
+        p1 = selected
+        requests = p0 + p1
+        pending = [r.pending for r in requests if r.pending is not None]
+        sequences = [r.seq_state for r in requests if r.seq_state is not None]
+        before = {id(r): len(r.seq_state.generated_tokens) for r in requests if r.seq_state is not None}
+        resumes = [s for s in sequences if self.engine.needs_resume_prefill(s)]
+        prefill_count = len(pending) + len(resumes)
+        prefill_tokens = (sum(self._prefill_tokens(r) for r in requests if r.pending is not None)
+                          + sum(s.prompt_tokens_len + len(s.generated_tokens) for s in resumes))
+        if not sequences and not pending:
+            # No foreground work and nothing runnable: retire paused background
+            # requests, retaining their candidate for final verification.
+            for req in self.p1_decoding:
+                self.engine.release_sequence(req.seq_state)
+            self.p1_decoding.clear()
+            return 0.1, completions
+
+        step_ms = max(0.1, self.engine.advance_batch(sequences, pending))
+        self._recent_step_ms = step_ms
+        end_ms = now_ms + step_ms
+        if not prefill_count:
+            self.controller.on_decode_step(len(p0), len(p1), step_ms)
+        self._record_step(
+            now_ms, end_ms, step_ms, "mixed_prefill" if prefill_count else "decode",
+            [f"{r.conversation_id}:t{r.turn_id}" for r in p0],
+            [f"{r.conversation_id}:t{r.turn_id}" for r in p1],
+            prefill_count, prefill_tokens, len(sequences) - len(resumes),
+        )
+        for req in p0:
+            if req.pending is not None:
+                if req.pending.sequence is None:
+                    continue
+                req.seq_state = req.pending.sequence
+                req.verification_result = req.pending.verification
+                req.pending = None
+            self._check_sentence_and_ttft(req, end_ms)
+            if req.seq_state.finished:
+                self.engine.release_sequence(req.seq_state)
+                self.p0_decoding.remove(req)
+                completions.append(self._finalize_foreground_request(req, end_ms))
+        for req in p1:
+            if req.pending is not None:
+                if req.pending.sequence is None:
+                    continue
+                self._finish_draft_prefill(req)
+            else:
+                emitted = len(req.seq_state.generated_tokens) - before[id(req)]
+                key = (req.conversation_id, req.turn_id)
+                self._turn_drafted_counts[key] = self._turn_drafted_counts.get(key, 0) + emitted
+                req.remaining_budget -= emitted
+                conv = self.conversations.get(req.conversation_id)
+                if conv is not None and conv.active_draft_version == req.partial_version:
+                    conv.active_draft_tokens = list(req.seq_state.generated_tokens)
+            if req.seq_state.finished or req.remaining_budget <= 0:
+                self.engine.release_sequence(req.seq_state)
+                self.p1_decoding.remove(req)
         return step_ms, completions

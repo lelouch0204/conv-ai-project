@@ -24,7 +24,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_LMSYS_PROMPTS_PATH = PROJECT_ROOT / "data" / "lmsys" / "prompts_100.json"
 
 
-def load_lmsys_prompts(source_path: Union[str, Path] = DEFAULT_LMSYS_PROMPTS_PATH) -> List[str]:
+def load_lmsys_prompts(source_path: Union[str, Path] = DEFAULT_LMSYS_PROMPTS_PATH,
+                      preserve_whitespace: bool = False) -> List[str]:
     """Load LMSYS prompt strings from compact ``prompts`` or PredGen ``all_responses`` JSON."""
     payload = json.loads(Path(source_path).read_text(encoding="utf-8"))
     if isinstance(payload, dict) and "prompts" in payload:
@@ -36,7 +37,8 @@ def load_lmsys_prompts(source_path: Union[str, Path] = DEFAULT_LMSYS_PROMPTS_PAT
     else:
         raise ValueError(f"Unsupported LMSYS prompt JSON format in {source_path}")
 
-    prompts = [str(p).strip() for p in raw_prompts if str(p).strip()]
+    prompts = [str(p) if preserve_whitespace else str(p).strip()
+               for p in raw_prompts if str(p).strip()]
     if not prompts:
         raise ValueError(f"No non-empty prompts found in {source_path}")
     return prompts
@@ -48,10 +50,11 @@ def prompt_to_turn_trace(
     chars_per_minute: float = 600.0,
     partial_interval_ms: float = 250.0,
     include_system_prompt: bool = False,
+    preserve_whitespace: bool = False,
 ) -> TurnTrace:
     """Convert one single-turn prompt into a timestamped streaming ``TurnTrace``."""
-    clean = " ".join(prompt.strip().split())
-    if not clean:
+    clean = prompt if preserve_whitespace else " ".join(prompt.strip().split())
+    if not clean.strip():
         raise ValueError("Prompt must be non-empty")
     if chars_per_minute <= 0:
         raise ValueError("chars_per_minute must be positive")
@@ -102,6 +105,29 @@ def prompt_to_turn_trace(
         partials=partials,
         final=PartialChunk(offset_ms=round(final_offset_ms, 2), text=clean),
     )
+
+
+def build_lmsys_benchmark(output_dir: Union[str, Path],
+                          source_path: Union[str, Path] = DEFAULT_LMSYS_PROMPTS_PATH,
+                          chars_per_minute: float = 600,
+                          partial_interval_ms: float = 250) -> List[TurnTrace]:
+    """Preserve all source records, duplicates, order and exact final prompt text.
+
+    This is a full benchmark collection, not a development/held-out split.
+    Workload seeds subsequently vary arrival order; they do not resample prompts
+    when target_turns equals the collection size.
+    """
+    prompts = load_lmsys_prompts(source_path, preserve_whitespace=True)
+    traces = [prompt_to_turn_trace(
+        prompt, f"benchmark_lmsys_{index:03d}", chars_per_minute,
+        partial_interval_ms, include_system_prompt=True, preserve_whitespace=True,
+    ) for index, prompt in enumerate(prompts)]
+    for index, trace in enumerate(traces):
+        trace.metadata.update(source_record_index=index, collection="full_lmsys_records")
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    save_traces(traces, out / "benchmark.jsonl")
+    return traces
 
 
 def build_lmsys_dataset(

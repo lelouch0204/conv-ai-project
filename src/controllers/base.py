@@ -149,6 +149,10 @@ class ConversationState:
     accepted_draft_ema: float = 12.0
     total_drafted_turns: int = 0
     last_draft_trigger_ms: float = -1e9
+    partial_verifications: int = 0
+    partial_accepted_ema: float = 12.0
+    partial_acceptance_ema: float = 0.5
+    draft_wait_since_ms: Optional[float] = None
 
     def start_new_turn(
         self,
@@ -168,6 +172,10 @@ class ConversationState:
         self.active_draft_tokens = []
         self.active_draft_version = -1
         self.last_draft_trigger_ms = -1e9
+        self.partial_verifications = 0
+        self.partial_accepted_ema = self.accepted_draft_ema
+        self.partial_acceptance_ema = 0.5
+        self.draft_wait_since_ms = None
 
     def update_partial(
         self,
@@ -201,6 +209,9 @@ class ServerState:
     current_batch_size: int
     max_batch_size: int
     recent_step_ms: float = 0.0
+    oldest_foreground_wait_ms: float = 0.0
+    live_context_tokens: int = 0
+    max_live_context_tokens: int = 32768
 
 
 class BaseController:
@@ -211,6 +222,23 @@ class BaseController:
     def allow_background_work(self, server_state: ServerState) -> bool:
         """Whether queued/active drafts may consume this scheduling step."""
         return True
+
+    def allow_background_prefill(self, server_state: ServerState, prompt_tokens: int) -> bool:
+        return self.allow_background_work(server_state)
+
+    def background_decode_limit(self, server_state: ServerState) -> int:
+        return server_state.max_batch_size if self.allow_background_work(server_state) else 0
+
+    def draft_priority(self, conv_state: ConversationState, now_ms: float) -> float:
+        return 0.0
+
+    def on_partial_verified(self, conv_state: ConversationState,
+                            accepted_tokens: int, drafted_tokens: int) -> None:
+        """Observe a completed intermediate verification, never future transcript data."""
+        return None
+
+    def on_decode_step(self, foreground: int, background: int, elapsed_ms: float) -> None:
+        return None
 
     def is_revised(self, conv_state: ConversationState) -> bool:
         """Default naive revision check; override for custom/learned detectors."""

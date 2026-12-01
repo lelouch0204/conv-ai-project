@@ -37,6 +37,16 @@ class ActiveSequenceState:
     finished: bool = False
 
 
+@dataclass
+class PendingPrefill:
+    """A prefill/scoring request that advances one native engine tick at a time."""
+
+    request_id: str
+    backend_state: Any
+    sequence: Optional[ActiveSequenceState] = None
+    verification: Optional[VerificationResult] = None
+
+
 def verify_draft_prefix(
     draft_tokens: Sequence[Any],
     target_tokens: Sequence[Any],
@@ -106,6 +116,34 @@ class BaseLLMEngine:
     def release_sequence(self, seq: Optional[ActiveSequenceState]) -> None:
         """Release/abort any backend resources associated with ``seq``."""
         return None
+
+    @property
+    def supports_batch_prefill(self) -> bool:
+        return False
+
+    def estimate_prompt_tokens(self, history: Sequence[Dict[str, str]], text: str) -> int:
+        """Conservative admission estimate; engines may supply exact tokenization."""
+        return max(1, int(1.3 * (len(text.split()) + sum(len(m['content'].split()) for m in history))))
+
+    def needs_resume_prefill(self, seq: ActiveSequenceState) -> bool:
+        return False
+
+    def limit_sequence(self, seq: ActiveSequenceState, max_new_tokens: int) -> None:
+        """Bound further decoding, including after draft verification."""
+        seq.backend_state.max_new_tokens = max_new_tokens
+
+    def begin_prefill(self, request_id: str, history: Sequence[Dict[str, str]],
+                      text: str, is_foreground: bool, max_new_tokens: int,
+                      draft_tokens: Optional[Sequence[Any]] = None) -> PendingPrefill:
+        raise NotImplementedError
+
+    def cancel_prefill(self, pending: PendingPrefill) -> None:
+        raise NotImplementedError
+
+    def advance_batch(self, sequences: Sequence[ActiveSequenceState],
+                      prefills: Sequence[PendingPrefill]) -> float:
+        """Advance selected decodes and pending prefills once; update handles in place."""
+        raise NotImplementedError
 
     def prefill_prompt(
         self,

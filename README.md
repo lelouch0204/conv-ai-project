@@ -17,6 +17,13 @@ live ASR, TTS, or interactive examiner yet.
   execution while foreground is active. Size drafts using the conversation's
   EMA of accepted lengths (initial 12, alpha 0.4, bounded to 4–20 tokens).
 - `reuse_only`: the same reuse budget and cooldown, with load gates removed.
+- `stage_aware`: defer/coalesce speculative prefills while foreground work is
+  present, but permit up to two resident draft sequences in spare decode slots.
+  Uses a measured/online decode-cost profile to limit predicted slowdown;
+  background prefill admission is separately capped at 256 estimated tokens.
+- `stage_aware_reuse`: the same stage gates, plus 4–20 token budgets and candidate
+  ranking from intermediate accepted-prefix observations. This works within
+  single-turn LMSYS requests. Aging raises the priority of waiting candidates.
 
 All policies use the same gateway and verification path. Kernel calls already
 in flight cannot be preempted. The adaptive policy is a conservative first
@@ -73,7 +80,7 @@ Submit from the repository on PACE, where the prepared model cache is available:
 sbatch scripts/run_pilot.sbatch
 ```
 
-The default is a 16-turn, one-seed smoke test of four policies on L40S,
+The default is a 16-turn, one-seed smoke test of six policies on LMSYS traces on L40S,
 bfloat16 (`ice-gpu`, `--gres=gpu:l40s:1`). It creates a job-specific output directory. Override the partition/GPU
 request to match the cluster allocation. After correctness checks pass, expand:
 
@@ -104,9 +111,15 @@ The fixes reject missing rank-1 verification scores, cap accepted output length,
 and make unpenalized greedy sampling explicit. The cause of the recorded GPU
 divergence still needs hardware diagnosis; CPU stubs do not establish its fix.
 
-The vLLM backend creates a new completed one-token request on every step, with
-prefix caching. It is not persistent continuous decoding. A production serving
-comparison requires addressing that overhead. Replay time sums engine-call
+The native vLLM gateway advances resident decoding and pending chunked prefills
+or verification through one `llm_engine.step()` at a time. Admitting a new
+foreground request preserves unrelated foreground requests. Intermediate drafts
+are canceled at input-update/end boundaries; only final-prompt verified tokens
+enter the answer. Verification and continuation remain separate requests.
+Paused/evicted background sequences are aborted, then pass the prefill gate
+again before resumption; this can require recomputation. The isolated synchronous
+helpers remain for references, warmup, and lightweight test stubs.
+Replay time sums engine-call
 durations; controller, tokenization, and logging outside those calls are excluded.
 The existing `ttfs` metric is a first-answer-segment proxy: punctuation after at
 least four tokens (with selected abbreviations excluded), a 24-token fallback,
@@ -121,7 +134,7 @@ evaluated final arrival to the last evaluated completion, not a steady-state
 capacity estimate. The mock uses synthetic timing and response templates and
 ignores dialogue history; mock improvements are not hardware or quality results.
 
-Remaining research work includes persistent serving, exact-output GPU checks,
+Remaining research work includes GPU validation of native mixed batches,
 hardware load calibration, semantic/edit ablations, actual benchmark ingestion,
 held-out evaluation with variability, and interactive multi-turn quality checks.
 
@@ -146,3 +159,120 @@ CPU mock-run analysis. CPU tests and artifact checks were executed; changes have
 not been validated on a GPU in this workspace. Team members must review the
 implementation, verify GPU results, and record their own contributions and
 disclosures for submission.
+
+## StageAware and StageAwareReuse implementation
+
+Both policies are implemented in `src/controllers/stage_aware.py`, using the
+same gateway, greedy verifier and output checks as the baselines. They are not
+yet evidence of better GPU performance. The standalone `PredGen/` experiment
+on Abhishek's branch has not been merged; these policies run in the common
+multi-user harness with its own input schedule and TTFS proxy.
+
+StageAware admits speculative prefills only with foreground idle. It separately
+admits background decode slots while foreground decoding is active. The default
+limits are two background sequences, 256 estimated prompt-plus-candidate tokens
+per speculative prefill, a 100 ms decode-step target, and 10% predicted slowdown.
+These are initial configurable settings, not calibrated capacity thresholds or
+hard latency guarantees. Estimates conservatively count full tokenized prompts
+without assuming prefix-cache hits. An aggregate context-token guard reserves
+space for foreground work; vLLM remains responsible for actual KV allocation.
+
+The decode-cost profile maps total batch size to observed tick time, with a
+0.3-weight EMA update on decode-only ticks. Without a measured entry, one
+background sequence can probe a mixed batch. Prefill/resume ticks are excluded
+from this estimator. Models, context lengths and kernels affect its accuracy.
+To supply an independently measured development profile, pass
+`--stage_decode_profile profile.json`, where the file contains
+`{"decode_step_ms": {"1": 29.0, "2": 30.0, "4": 35.0}}`.
+Those numbers illustrate the format and must be replaced with measurements on
+the selected configuration. The runner records the supplied profile and hash.
+
+StageAwareReuse updates accepted-length and acceptance-fraction EMAs after
+each completed intermediate verification (alpha 0.4). It ranks drafts by the
+product of those estimates, plus one priority unit per second of waiting.
+Budgets follow accepted length, bounded to 4–20 tokens. No future transcript,
+true input-end time or direct-reference answer enters the controller.
+`--stage_no_adaptive_budget` and `--stage_no_reuse_ranking` disable the two reuse
+components independently. `--no_verify_on_partial` disables intermediate reuse
+observations and should be labeled as an ablation when used.
+
+CPU functional sweep, including all baseline and new policies:
+
+```bash
+python scripts/run_experiment.py --mode mock --data_dir data/lmsys \
+  --loads light,intermediate,heavy --seeds 1,2,3 \
+  --target_turns 16 --warmup_turns 4 --output_dir results/stage_cpu_check
+```
+
+On a prepared PACE checkout, start with an output-equivalence smoke job before
+expanding load or seeds:
+
+```bash
+DATA_DIR="$PWD/data/lmsys" DTYPE=float32 LOADS=light \
+  POLICIES=no_draft,fixed_interval,load_reuse_adaptive,stage_aware,stage_aware_reuse \
+  TARGET_TURNS=8 WARMUP_TURNS=2 sbatch scripts/run_pilot.sbatch
+```
+
+This uses the script's L40S allocation and default Phi model; choose another
+model/resource explicitly and keep it identical across policies. A 7B model
+in float32 may not fit an RTX 6000. Passing sampled output checks is required
+before interpreting latency; historical fp16 results do not establish full
+response equivalence. Model revisions can be pinned through `MODEL_REVISION`.
+
+The Slurm script also accepts `DATA_DIR`, `SPLIT`, `MAX_NEW_TOKENS`,
+`MAX_BATCH_SIZE`, `PREFILL_CHUNK_TOKENS` (native token budget, default 512),
+`DRAFT_INTERVAL_MS`, `DRAFT_BUDGET_TOKENS`, `MAX_LIVE_CONTEXT_TOKENS`,
+`STAGE_DECODE_PROFILE`, and the `STAGE_*` budget variables shown in the script.
+Set `STAGE_NO_ADAPTIVE_BUDGET=1` or `STAGE_NO_REUSE_RANKING=1` for ablations.
+
+Native timelines additionally log `prefill_requests` (active that tick),
+`prefill_tokens_estimate` (context estimate, not actual scheduled token count),
+and `decode_sequences`. These are scheduling observations, not hardware GPU
+utilization measurements. CPU mocks retain blocking synthetic prefill timing;
+native fake-engine tests cover chunking, concurrent progress and cancellation.
+The existing `single_user` schedule uses a fixed silence gap and does not
+guarantee that responses finish before the next input; use the standalone
+single-user runner or fix serialization before claiming an overlap-free run.
+
+## Standalone RTX 6000 LMSYS jobs
+
+`scripts/prepare_stage_pace.sh` installs the locked Python 3.12 environment and
+downloads/pins Qwen2.5-7B-Instruct on a login node without running GPU inference.
+The benchmark batch script requests Quadro RTX 6000 with float16, matching the
+model/precision/hardware family in Abhishek's run. It preserves all 100 original
+LMSYS records (including duplicates and whitespace) and the PredGen system
+instruction, with 600 characters/minute input replay. The multi-user arrival
+schedule, update rules, draft budgets and TTFS proxy remain those of this
+harness; these results are not a direct reproduction of the single-user runner.
+
+From the prepared PACE checkout:
+
+```bash
+bash scripts/prepare_stage_pace.sh
+bash scripts/submit_stage_lmsys.sh smoke
+# After inspecting the smoke output and strict validation:
+bash scripts/submit_stage_lmsys.sh full
+```
+
+Smoke: one heavy-load task, four records, five policies, 128-token output cap,
+45-minute allocation. Full: three array tasks (light/intermediate/heavy, seed 1),
+100 records per policy, five policies, 2,048-token output cap, six-hour limit
+per task. All 100 records are evaluated; synthetic engine warmup is outside
+replay and no benchmark records are excluded as offered-workload warmup.
+The default array concurrency is one GPU. For three arrival seeds use
+`SEEDS=1,2,3 bash scripts/submit_stage_lmsys.sh full` (nine tasks).
+Override `GPU_WALLTIME=08:00:00` or `MAX_PARALLEL_JOBS=2` when desired.
+Six hours per task is a planning allowance, not a measured runtime estimate;
+the default full array reserves at most 18 GPU-hours, and three seeds at most 54.
+
+Tasks continue under Slurm after the terminal/session closes. Logs and artifacts
+are under `results/stage_lmsys/`, with separate task directories, full prompt
+traces, code/model receipts, UTC policy-run intervals and one-second GPU
+telemetry. Telemetry is activity sampling, not a direct measure of useful work.
+
+The strict full-response output gate remains enabled. Earlier Qwen float16
+results mismatched 13/100 responses; new runs may also finish timed work but
+exit nonzero on numerical divergence. Retained results are diagnostic until
+validation passes. A small smoke pass does not establish full-benchmark
+equivalence. This script does not automatically submit the full array after a
+smoke job, or silently change precision/model to hide output mismatches.

@@ -10,6 +10,7 @@ import os
 import platform
 import subprocess
 import sys
+import time
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -42,6 +43,8 @@ DEFAULT_POLICIES = [
     "fixed_interval",
     "load_reuse_adaptive",
     "reuse_only",
+    "stage_aware",
+    "stage_aware_reuse",
 ]
 
 
@@ -79,7 +82,7 @@ def _manifest(args: argparse.Namespace, trace_file: Path) -> Dict[str, Any]:
         "warmup_policy": "first W final arrivals in offered schedule; identical turn identities across policies",
         "timing": "discrete-event replay; sums engine call durations, excludes controller/formatting/logging overhead",
         "ttfs_definition": "first .?! after >=4 tokens, excluding selected abbreviations; fallback at 24 tokens or response end",
-        "backend": "synthetic roofline" if args.mode == "mock" else "persistent vLLM llm_engine continuous batching with prefix-cached rank-1 verification",
+        "backend": "synthetic roofline (blocking mock prefills)" if args.mode == "mock" else "one native vLLM tick with resident decodes and asynchronous chunked prefill/verification",
         "sampling": {"temperature": 0.0, "top_p": 1.0, "top_k": -1, "min_p": 0.0,
                      "repetition_penalty": 1.0, "presence_penalty": 0.0, "frequency_penalty": 0.0},
     }
@@ -137,7 +140,7 @@ def main() -> None:
     parser.add_argument("--model_revision", default=None, help="Pin a model/tokenizer checkpoint revision")
     parser.add_argument("--dtype", default="bfloat16")
     parser.add_argument("--data_dir", default=str(PROJECT_ROOT / "data" / "fdb_v2_sample"))
-    parser.add_argument("--split", choices=["dev", "held_out"], default="dev")
+    parser.add_argument("--split", choices=["dev", "held_out", "benchmark"], default="dev")
     parser.add_argument("--policies", default=",".join(DEFAULT_POLICIES))
     parser.add_argument("--loads", default="light,intermediate,heavy")
     parser.add_argument("--seeds", default="1,2,3")
@@ -145,6 +148,21 @@ def main() -> None:
     parser.add_argument("--warmup_turns", type=int, default=6)
     parser.add_argument("--max_batch_size", type=int, default=8)
     parser.add_argument("--max_new_tokens", type=int, default=48)
+    parser.add_argument("--prefill_chunk_tokens", type=int, default=512,
+                        help="Native engine max_num_batched_tokens; also bounds chunked prefills")
+    parser.add_argument("--max_live_context_tokens", type=int, default=32768,
+                        help="Conservative aggregate context-token guard for speculative admission")
+    parser.add_argument("--draft_interval_ms", type=float, default=500)
+    parser.add_argument("--draft_budget_tokens", type=int, default=20)
+    parser.add_argument("--stage_max_background_sequences", type=int, default=2)
+    parser.add_argument("--stage_prefill_token_budget", type=int, default=256)
+    parser.add_argument("--stage_max_decode_step_ms", type=float, default=100)
+    parser.add_argument("--stage_max_decode_slowdown", type=float, default=0.10)
+    parser.add_argument("--stage_max_foreground_wait_ms", type=float, default=50)
+    parser.add_argument("--stage_decode_profile", type=Path,
+                        help='JSON mapping batch size to ms, or {"decode_step_ms": {...}}')
+    parser.add_argument("--stage_no_adaptive_budget", action="store_true")
+    parser.add_argument("--stage_no_reuse_ranking", action="store_true")
     parser.add_argument("--slo_target_ms", type=float, default=190.0)
     parser.add_argument("--output_dir", default=str(PROJECT_ROOT / "results"))
     parser.add_argument("--skip_output_validation", action="store_true",
@@ -160,17 +178,45 @@ def main() -> None:
         help="Disable incremental verify-and-extend draft carry-over on partial updates.",
     )
     args = parser.parse_args()
+    if args.stage_decode_profile is not None:
+        args.stage_decode_profile = str(args.stage_decode_profile)
+    stage_options = dict(
+        max_background_sequences=args.stage_max_background_sequences,
+        prefill_token_budget=args.stage_prefill_token_budget,
+        max_decode_step_ms=args.stage_max_decode_step_ms,
+        max_decode_slowdown=args.stage_max_decode_slowdown,
+        max_foreground_wait_ms=args.stage_max_foreground_wait_ms,
+    )
+    profile_payload = None
+    if args.stage_decode_profile:
+        profile_payload = json.loads(Path(args.stage_decode_profile).read_text())
+        stage_options["decode_profile"] = profile_payload.get("decode_step_ms", profile_payload)
+
+    def controller_for(name):
+        kwargs = {} if name == "no_draft" else dict(
+            interval_ms=args.draft_interval_ms, budget_tokens=args.draft_budget_tokens)
+        if name.startswith("stage_aware"):
+            kwargs.update(stage_options)
+        if name == "stage_aware_reuse":
+            kwargs.update(adaptive_budget=not args.stage_no_adaptive_budget,
+                          reuse_ranking=not args.stage_no_reuse_ranking)
+        return make_controller(name, **kwargs)
 
     if args.warmup_turns < 0 or args.target_turns <= args.warmup_turns:
         parser.error("target_turns must exceed warmup_turns >= 0")
-    if args.max_batch_size < 1 or args.max_new_tokens < 1:
-        parser.error("max_batch_size and max_new_tokens must be positive")
+    if min(args.max_batch_size, args.max_new_tokens, args.prefill_chunk_tokens, args.max_live_context_tokens) < 1:
+        parser.error("Batch, output, chunk and context budgets must be positive")
+    if args.prefill_chunk_tokens < args.max_batch_size:
+        parser.error("prefill_chunk_tokens must accommodate max_batch_size decode tokens")
     policies = _parse_csv(args.policies)
     loads = _parse_csv(args.loads)
     seeds = [int(s) for s in _parse_csv(args.seeds)]
     if not policies or not loads or not seeds:
         parser.error("policies, loads, and seeds must be nonempty")
-    canonical_names = [make_controller(name).name for name in policies]
+    try:
+        canonical_names = [controller_for(name).name for name in policies]
+    except ValueError as exc:
+        parser.error(str(exc))
     if len(set(canonical_names)) != len(policies) or len(set(loads)) != len(loads) or len(set(seeds)) != len(seeds):
         parser.error("policies (including aliases), loads, and seeds must be unique")
     if set(loads) - (set(DEFAULT_LOAD_RATES_RPS) | {"single_user"}):
@@ -179,6 +225,8 @@ def main() -> None:
     data_dir = Path(args.data_dir)
     trace_file = data_dir / f"{args.split}.jsonl"
     if not trace_file.exists():
+        if args.split == "benchmark":
+            parser.error("Build benchmark.jsonl with scripts/build_lmsys_traces.py --full_benchmark first")
         print(f"Generating sample FDB-v2 traces under {data_dir} ...")
         build_sample_fdb_v2_dataset(data_dir, seed=42)
 
@@ -198,6 +246,9 @@ def main() -> None:
     if manifest_path.exists() or turns_path.exists() or summary_path.exists() or timeline_path.exists() or validation_path.exists():
         parser.error("Output artifacts already exist; choose a fresh output_dir to preserve run provenance")
     manifest = _manifest(args, trace_file)
+    if args.stage_decode_profile:
+        manifest["stage_decode_profile"] = profile_payload
+        manifest["stage_decode_profile_sha256"] = hashlib.sha256(Path(args.stage_decode_profile).read_bytes()).hexdigest()
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
 
     if args.mode == "mock":
@@ -208,6 +259,8 @@ def main() -> None:
             model_name=args.model_name,
             dtype=args.dtype,
             revision=args.model_revision,
+            max_num_batched_tokens=args.prefill_chunk_tokens,
+            max_num_seqs=args.max_batch_size,
         )
 
     engine.warmup()
@@ -220,6 +273,7 @@ def main() -> None:
         warmup_turns=args.warmup_turns,
         record_timeline=not args.no_timeline,
         verify_on_partial=not args.no_verify_on_partial,
+        max_live_context_tokens=args.max_live_context_tokens,
     )
 
     all_metrics: List[TurnMetrics] = []
@@ -227,6 +281,7 @@ def main() -> None:
     all_timeline: List[Dict[str, Any]] = []
     prompt_lookup = {}
     manifest["status"] = "running"
+    manifest["run_intervals"] = []
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
 
     for load_name in loads:
@@ -250,8 +305,10 @@ def main() -> None:
             for ev in schedule:
                 prompt_lookup[(load_name, seed, ev.stream_conversation_id, ev.trace.turn_id)] = (ev.trace.history, ev.trace.final.text)
             for policy_name in policies:
-                controller = make_controller(policy_name)
+                controller = controller_for(policy_name)
                 engine.reset_prefix_cache()
+                run_started = datetime.now(timezone.utc).isoformat()
+                run_clock = time.perf_counter()
                 metrics, summary = harness.run(
                     schedule=schedule,
                     controller=controller,
@@ -259,6 +316,13 @@ def main() -> None:
                     arrival_rate_rps=rps,
                     seed=seed,
                 )
+                manifest["run_intervals"].append({
+                    "policy": controller.name, "load": load_name, "seed": seed,
+                    "started_utc": run_started,
+                    "completed_utc": datetime.now(timezone.utc).isoformat(),
+                    "wall_seconds": time.perf_counter() - run_clock,
+                })
+                manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
                 if len(metrics) != len(schedule):
                     raise RuntimeError("Replay did not complete every scheduled turn")
                 all_metrics.extend(metrics)

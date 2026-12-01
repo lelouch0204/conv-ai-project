@@ -25,8 +25,30 @@ fi
 LOADS="${LOADS:-light,intermediate,heavy}"
 TARGET_TURNS="${TARGET_TURNS:-16}"
 WARMUP_TURNS="${WARMUP_TURNS:-4}"
-POLICIES="${POLICIES:-no_draft,fixed_interval,load_reuse_adaptive,reuse_only}"
+POLICIES="${POLICIES:-no_draft,fixed_interval,load_reuse_adaptive,reuse_only,stage_aware,stage_aware_reuse}"
 SEEDS="${SEEDS:-1}"
+DATA_DIR="${DATA_DIR:-${PROJECT_DIR}/data/lmsys}"
+SPLIT="${SPLIT:-dev}"
+MAX_NEW_TOKENS="${MAX_NEW_TOKENS:-48}"
+MAX_BATCH_SIZE="${MAX_BATCH_SIZE:-8}"
+PREFILL_CHUNK_TOKENS="${PREFILL_CHUNK_TOKENS:-512}"
+STAGE_ARGS=(
+  --stage_max_background_sequences "${STAGE_MAX_BACKGROUND_SEQUENCES:-2}"
+  --stage_prefill_token_budget "${STAGE_PREFILL_TOKEN_BUDGET:-256}"
+  --stage_max_decode_step_ms "${STAGE_MAX_DECODE_STEP_MS:-100}"
+  --stage_max_decode_slowdown "${STAGE_MAX_DECODE_SLOWDOWN:-0.10}"
+  --stage_max_foreground_wait_ms "${STAGE_MAX_FOREGROUND_WAIT_MS:-50}"
+  --max_live_context_tokens "${MAX_LIVE_CONTEXT_TOKENS:-32768}"
+)
+if [[ -n "${STAGE_DECODE_PROFILE:-}" ]]; then
+  STAGE_ARGS+=(--stage_decode_profile "${STAGE_DECODE_PROFILE}")
+fi
+if [[ "${STAGE_NO_ADAPTIVE_BUDGET:-0}" == "1" ]]; then
+  STAGE_ARGS+=(--stage_no_adaptive_budget)
+fi
+if [[ "${STAGE_NO_REUSE_RANKING:-0}" == "1" ]]; then
+  STAGE_ARGS+=(--stage_no_reuse_ranking)
+fi
 OUT_DIR="${OUT_DIR:-results/${GPU_TAG}/run-${SLURM_JOB_ID:-local}}"
 
 PACE_CACHE_ROOT="${PACE_CACHE_ROOT:-${HOME}/scratch/.cache}"
@@ -47,7 +69,14 @@ uv run --no-sync python scripts/run_experiment.py \
   --mode vllm \
   "${MODEL_ARGS[@]}" \
   --dtype "${DTYPE}" \
-  --split dev \
+  --data_dir "${DATA_DIR}" \
+  --split "${SPLIT}" \
+  --max_new_tokens "${MAX_NEW_TOKENS}" \
+  --max_batch_size "${MAX_BATCH_SIZE}" \
+  --prefill_chunk_tokens "${PREFILL_CHUNK_TOKENS}" \
+  --draft_interval_ms "${DRAFT_INTERVAL_MS:-500}" \
+  --draft_budget_tokens "${DRAFT_BUDGET_TOKENS:-20}" \
+  "${STAGE_ARGS[@]}" \
   --policies "${POLICIES}" \
   --loads "${LOADS}" \
   --seeds "${SEEDS}" \

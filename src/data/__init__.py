@@ -7,6 +7,7 @@ from src.data.builder import (
 from src.data.lmsys import (
     PREDGEN_SYSTEM_MESSAGE,
     build_lmsys_dataset,
+    build_lmsys_benchmark,
     load_lmsys_prompts,
     prompt_to_turn_trace,
 )
@@ -30,4 +31,5 @@ __all__ = [
     "load_lmsys_prompts",
     "prompt_to_turn_trace",
     "build_lmsys_dataset",
+    "build_lmsys_benchmark",
 ]
