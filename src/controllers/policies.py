@@ -9,8 +9,10 @@ from src.controllers.base import (
     ConversationState,
     DraftDecision,
     ServerState,
+    _DANGLING_TAILS
 )
 
+_SKIP_TAILS = {"a", "an", "the", "for", "in", "of", "on", "to", "with", "at", "by", "from"}
 
 class NoDraftController(BaseController):
     """Baseline 1: Never drafts during speech; waits until utterance_end."""
@@ -82,7 +84,14 @@ class ReuseOnlyController(FixedIntervalController):
         budget = max(self.min_budget_tokens, min(self.budget_tokens, round(conv_state.accepted_draft_ema)))
         return DraftDecision(True, budget, reason="reuse_budget")
 
-
+class StabilitySkipController(FixedIntervalController):
+    name = "stability_skip"
+    def should_verify_draft(self, conv_state, final_text):
+        words = conv_state.active_draft_partial_text.split()
+        if not words:
+            return True
+        return (words[-1].strip(".,?!;:").lower() not in _SKIP_TAILS or conv_state.last_intermediate_acceptance >= 0.5)
+    
 class LoadReuseAdaptiveController(ReuseOnlyController):
     """Conservative core controller: draft only while foreground is idle.
 
@@ -115,6 +124,8 @@ _CONTROLLER_REGISTRY: Dict[str, Any] = {
     "always_draft": FixedIntervalController,
     "reuse_only": ReuseOnlyController,
     "load_reuse_adaptive": LoadReuseAdaptiveController,
+    "stability_skip": StabilitySkipController,
+
 }
 
 
@@ -126,3 +137,4 @@ def make_controller(name: str, **kwargs: Any) -> BaseController:
         raise ValueError(f"Unknown controller {name!r}. Valid names: {valid}")
     cls = _CONTROLLER_REGISTRY[key]
     return cls(**kwargs)
+
