@@ -62,7 +62,10 @@ stage_cleanup() {
   fi
 }
 trap stage_cleanup EXIT
-nvidia-smi --id="${SLURM_JOB_GPUS:-${CUDA_VISIBLE_DEVICES:-0}}" \
+# PACE cgroups can remap GPU indexes; Slurm's global number is not an NVML
+# index inside the job. This allocation requests one GPU, so select its UUID.
+read -r stage_gpu_uuid < <(nvidia-smi --query-gpu=uuid --format=csv,noheader)
+nvidia-smi --id="$stage_gpu_uuid" \
   --query-gpu=timestamp,uuid,utilization.gpu,utilization.memory,memory.used,memory.total,power.draw \
   --format=csv --loop=1 > "$stage_out/gpu_telemetry.csv" 2> "$stage_out/gpu_telemetry.err" &
 stage_monitor_pid=$!
