@@ -1,0 +1,11 @@
+{
+  "device": "NVIDIA H100 80GB HBM3",
+  "capability": [
+    9,
+    0
+  ],
+  "visible_devices": "GPU-b1641dad-6c2c-fd52-0e39-a91a8c1d5a9c",
+  "torch": "2.14.0+cu130",
+  "cuda": "13.0",
+  "passed": true
+}

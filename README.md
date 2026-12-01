@@ -27,7 +27,8 @@ live ASR, TTS, or interactive examiner yet.
 
 All policies use the same gateway and verification path. Kernel calls already
 in flight cannot be preempted. The adaptive policy is a conservative first
-controller; it has not been tuned or validated on a GPU.
+controller; it has not been tuned. The bounded H100 smoke check described below
+passes for the sampled configuration; full-benchmark results remain pending.
 
 ## Setup and checks
 
@@ -155,8 +156,8 @@ allocated GPU-hours. `results/review/mock_dev/` contains CPU simulation only.
 ## AI assistance
 
 OpenAI Codex assisted with code review, implementation, regression tests, and
-CPU mock-run analysis. CPU tests and artifact checks were executed; changes have
-not been validated on a GPU in this workspace. Team members must review the
+CPU mock-run analysis, PACE deployment, and GPU smoke testing. CPU tests and
+artifact checks were executed; the H100 smoke check below also passed. Team members must review the
 implementation, verify GPU results, and record their own contributions and
 disclosures for submission.
 
@@ -285,3 +286,34 @@ exit nonzero on numerical divergence. Retained results are diagnostic until
 validation passes. A small smoke pass does not establish full-benchmark
 equivalence. This script does not automatically submit the full array after a
 smoke job, or silently change precision/model to hide output mismatches.
+
+### coe-gpu smoke check (December 1, 2026)
+
+Job 7463302 completed on an H100 80 GB (`atl1-1-03-010-10-0`) with exit code 0
+in 5:08, including initialization. It uses code `dd1baa9`, Qwen2.5-7B-Instruct
+revision `a09a35458c702b33eeacc393d103063234e8bc28`, float16, and batch invariance
+disabled. Four LMSYS records, five policies, heavy offered load, seed 1, a
+128-token output cap and no offered-workload warmup yield 20 responses.
+All 20 direct-reference checks and 16 cross-policy token comparisons pass, with
+zero accounting or warmup errors. This is a functional smoke test, not evidence
+of a full-benchmark latency or GPU-utilization improvement.
+
+Artifacts are under
+[`results/pace_ice/stage_h100_smoke_7463302/`](results/pace_ice/stage_h100_smoke_7463302/).
+The earlier H100 job 7463160 failed before policy execution with a CUDA context
+availability error; its diagnostic artifacts are preserved separately. The
+retry changes both GPU UUID binding and node, so the original root cause is not
+isolated. Total allocated H100 time across those two jobs is 0.1639 GPU-hours.
+The queued RTX job 7463014 was canceled without an allocation.
+
+The prepared PACE checkout is `~/scratch/conv-ai-stage-aware-20261201`. To launch
+the full study on H100 while excluding the node from the failed startup:
+
+```bash
+cd ~/scratch/conv-ai-stage-aware-20261201
+GPU_PARTITION=coe-gpu GPU_TYPE=h100 GPU_EXCLUDE_NODES=atl1-1-03-010-25-0 \
+  bash scripts/submit_stage_lmsys.sh full
+```
+
+This command has not been submitted automatically. It creates three tasks with
+six-hour limits and one GPU at a time; add `SEEDS=1,2,3` for nine tasks.

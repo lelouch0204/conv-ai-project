@@ -1,0 +1,79 @@
+W1201 13:49:55.846000 3023735 .venv/lib/python3.12/site-packages/torch/_opaque_base.py:6] torch._opaque_base is deprecated, use torch._custom_class_base instead
+W1201 13:49:55.846000 3023735 .venv/lib/python3.12/site-packages/torch/_library/opaque_object.py:288] register_opaque_type is deprecated, use register_custom_class instead
+W1201 13:49:55.847000 3023735 .venv/lib/python3.12/site-packages/torch/_library/opaque_object.py:211] typ='value' is deprecated, use typ='constant' instead
+Process EngineCore:
+Traceback (most recent call last):
+  File "/usr/local/pace-apps/spack/packages/linux-rhel9-x86_64_v3/gcc-11.3.1/python-3.12.5-5sase6atfv2x5tf7dy5x5sqfzyguhsia/lib/python3.12/multiprocessing/process.py", line 314, in _bootstrap
+    self.run()
+  File "/usr/local/pace-apps/spack/packages/linux-rhel9-x86_64_v3/gcc-11.3.1/python-3.12.5-5sase6atfv2x5tf7dy5x5sqfzyguhsia/lib/python3.12/multiprocessing/process.py", line 108, in run
+    self._target(*self._args, **self._kwargs)
+  File "/storage/ice1/2/8/vmohanty7/conv-ai-stage-aware-20261201/.venv/lib/python3.12/site-packages/vllm/v1/engine/core.py", line 1761, in run_engine_core
+    raise e
+  File "/storage/ice1/2/8/vmohanty7/conv-ai-stage-aware-20261201/.venv/lib/python3.12/site-packages/vllm/v1/engine/core.py", line 1728, in run_engine_core
+    engine_core = EngineCoreProc(*args, engine_index=dp_rank, **kwargs)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/storage/ice1/2/8/vmohanty7/conv-ai-stage-aware-20261201/.venv/lib/python3.12/site-packages/vllm/tracing/otel.py", line 175, in sync_wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/storage/ice1/2/8/vmohanty7/conv-ai-stage-aware-20261201/.venv/lib/python3.12/site-packages/vllm/v1/engine/core.py", line 1399, in __init__
+    super().__init__(
+  File "/storage/ice1/2/8/vmohanty7/conv-ai-stage-aware-20261201/.venv/lib/python3.12/site-packages/vllm/v1/engine/core.py", line 164, in __init__
+    self.model_executor = executor_class(vllm_config)
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/storage/ice1/2/8/vmohanty7/conv-ai-stage-aware-20261201/.venv/lib/python3.12/site-packages/vllm/tracing/otel.py", line 175, in sync_wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/storage/ice1/2/8/vmohanty7/conv-ai-stage-aware-20261201/.venv/lib/python3.12/site-packages/vllm/v1/executor/abstract.py", line 121, in __init__
+    self._init_executor()
+  File "/storage/ice1/2/8/vmohanty7/conv-ai-stage-aware-20261201/.venv/lib/python3.12/site-packages/vllm/v1/executor/uniproc_executor.py", line 69, in _init_executor
+    self.driver_worker.init_device()
+  File "/storage/ice1/2/8/vmohanty7/conv-ai-stage-aware-20261201/.venv/lib/python3.12/site-packages/vllm/v1/worker/worker_base.py", line 387, in init_device
+    self.worker.init_device()  # type: ignore
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/storage/ice1/2/8/vmohanty7/conv-ai-stage-aware-20261201/.venv/lib/python3.12/site-packages/vllm/tracing/otel.py", line 175, in sync_wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/storage/ice1/2/8/vmohanty7/conv-ai-stage-aware-20261201/.venv/lib/python3.12/site-packages/vllm/v1/worker/gpu_worker.py", line 533, in init_device
+    x = torch.ones(16, 16, dtype=self.model_config.dtype, device=self.device)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+torch.AcceleratorError: CUDA error: CUDA-capable device(s) is/are busy or unavailable
+Search for `cudaErrorDevicesUnavailable' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.
+The CUDA driver logged these messages, which may provide useful details:
+Returning 999 (CUDA_ERROR_UNKNOWN) from cuDevicePrimaryCtxRetain
+
+
+Traceback (most recent call last):
+  File "/storage/ice1/2/8/vmohanty7/conv-ai-stage-aware-20261201/scripts/run_experiment.py", line 377, in <module>
+    main()
+  File "/storage/ice1/2/8/vmohanty7/conv-ai-stage-aware-20261201/scripts/run_experiment.py", line 258, in main
+    engine = VLLMEngine(
+             ^^^^^^^^^^^
+  File "/storage/ice1/2/8/vmohanty7/conv-ai-stage-aware-20261201/src/engine/vllm_engine.py", line 56, in __init__
+    llm = LLM(
+          ^^^^
+  File "/storage/ice1/2/8/vmohanty7/conv-ai-stage-aware-20261201/.venv/lib/python3.12/site-packages/vllm/entrypoints/llm.py", line 352, in __init__
+    self.llm_engine = LLMEngine.from_engine_args(
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/storage/ice1/2/8/vmohanty7/conv-ai-stage-aware-20261201/.venv/lib/python3.12/site-packages/vllm/v1/engine/llm_engine.py", line 191, in from_engine_args
+    return cls(
+           ^^^^
+  File "/storage/ice1/2/8/vmohanty7/conv-ai-stage-aware-20261201/.venv/lib/python3.12/site-packages/vllm/v1/engine/llm_engine.py", line 116, in __init__
+    self.engine_core = EngineCoreClient.make_client(
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/storage/ice1/2/8/vmohanty7/conv-ai-stage-aware-20261201/.venv/lib/python3.12/site-packages/vllm/v1/engine/core_client.py", line 142, in make_client
+    return SyncMPClient(
+           ^^^^^^^^^^^^^
+  File "/storage/ice1/2/8/vmohanty7/conv-ai-stage-aware-20261201/.venv/lib/python3.12/site-packages/vllm/tracing/otel.py", line 175, in sync_wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/storage/ice1/2/8/vmohanty7/conv-ai-stage-aware-20261201/.venv/lib/python3.12/site-packages/vllm/v1/engine/core_client.py", line 996, in __init__
+    super().__init__(
+  File "/storage/ice1/2/8/vmohanty7/conv-ai-stage-aware-20261201/.venv/lib/python3.12/site-packages/vllm/v1/engine/core_client.py", line 729, in __init__
+    with launch_core_engines(
+  File "/usr/local/pace-apps/spack/packages/linux-rhel9-x86_64_v3/gcc-11.3.1/python-3.12.5-5sase6atfv2x5tf7dy5x5sqfzyguhsia/lib/python3.12/contextlib.py", line 144, in __exit__
+    next(self.gen)
+  File "/storage/ice1/2/8/vmohanty7/conv-ai-stage-aware-20261201/.venv/lib/python3.12/site-packages/vllm/v1/engine/utils.py", line 1393, in launch_core_engines
+    wait_for_engine_startup(
+  File "/storage/ice1/2/8/vmohanty7/conv-ai-stage-aware-20261201/.venv/lib/python3.12/site-packages/vllm/v1/engine/utils.py", line 1477, in wait_for_engine_startup
+    raise RuntimeError(
+RuntimeError: Engine core initialization failed. See root cause above. Failed core proc(s): {}

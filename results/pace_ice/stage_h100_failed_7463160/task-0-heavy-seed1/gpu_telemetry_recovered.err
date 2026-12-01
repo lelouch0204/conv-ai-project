@@ -1,0 +1,2 @@
+srun: Job step aborted: Waiting up to 32 seconds for job step to finish.
+[2026-12-01T13:53:08.496] error: *** STEP 7463160.0 ON atl1-1-03-010-25-0 FAILED (non-zero exit code or other failure mode) ***

@@ -1,0 +1,82 @@
+{
+  "date": "2026-12-01",
+  "branch": "feat/stage-aware-scheduling",
+  "tested_code_commit": "dd1baa9",
+  "pace_project": "/home/hice1/vmohanty7/scratch/conv-ai-stage-aware-20261201",
+  "deployment_method": "local Git bundle; isolated clone; existing PACE checkout and results preserved",
+  "python": "3.12.5",
+  "environment": "uv sync --frozen --extra dev --python 3.12",
+  "pace_cpu_tests": {
+    "passed": 33,
+    "failed": 0
+  },
+  "model": "Qwen/Qwen2.5-7B-Instruct",
+  "model_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+  "precision": "float16",
+  "batch_invariance": false,
+  "requested_gpu": "NVIDIA H100 80GB HBM3",
+  "partition": "coe-gpu",
+  "account": "ece",
+  "qos": "coe-ice",
+  "smoke": {
+    "job_array_id": 7463302,
+    "task": "7463302_0",
+    "last_observed_status": "COMPLETED",
+    "last_observed_reason": null,
+    "allocated_node": "atl1-1-03-010-10-0",
+    "gpu_results_available_at_observation": true,
+    "walltime_limit": "00:45:00",
+    "load": "heavy",
+    "seed": 1,
+    "turns_per_policy": 4,
+    "max_new_tokens": 128,
+    "elapsed_seconds": 308,
+    "exit_code": "0:0",
+    "reference_checks": 20,
+    "paired_comparisons": 16,
+    "all_checks_passed": true
+  },
+  "full_run": {
+    "submitted": false,
+    "command": "GPU_PARTITION=coe-gpu GPU_TYPE=h100 GPU_EXCLUDE_NODES=atl1-1-03-010-25-0 bash scripts/submit_stage_lmsys.sh full",
+    "policies": [
+      "no_draft",
+      "fixed_interval",
+      "load_reuse_adaptive",
+      "stage_aware",
+      "stage_aware_reuse"
+    ],
+    "loads": [
+      "light",
+      "intermediate",
+      "heavy"
+    ],
+    "seeds": [
+      1
+    ],
+    "records_per_policy": 100,
+    "max_new_tokens": 2048,
+    "walltime_per_task": "06:00:00",
+    "maximum_concurrent_gpus": 1,
+    "maximum_allocated_gpu_hours": 18,
+    "three_seed_task_count": 9,
+    "three_seed_maximum_allocated_gpu_hours": 54
+  },
+  "correctness_gate": "strict full-response comparison; failed or incomplete runs are diagnostic",
+  "interpretation": "Passing four-record, one-seed smoke check only; no full-benchmark or GPU-utilization improvement claim. Retain failed startup separately. Hardware and UUID binding both changed on retry, so the original CUDA root cause was not isolated.",
+  "cancelled_rtx_smoke": {
+    "job_array_id": 7463014,
+    "state": "CANCELLED",
+    "elapsed": "00:00:00"
+  },
+  "deployed_code_commit": "dd1baa9",
+  "failed_h100_startup": {
+    "job_array_id": 7463160,
+    "state": "FAILED",
+    "elapsed_seconds": 282,
+    "reason": "CUDA device busy/unavailable before policy execution",
+    "node": "atl1-1-03-010-25-0",
+    "benchmark_results": false
+  },
+  "total_h100_allocated_gpu_hours_including_failed_startup": 0.163889
+}

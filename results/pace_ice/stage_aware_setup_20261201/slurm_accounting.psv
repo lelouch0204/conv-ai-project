@@ -1,0 +1,8 @@
+7463014_0|CANCELLED by 3568928|00:00:00|0|0:0||None assigned
+7463160_0|FAILED|00:04:42|282|1:0|billing=4,cpu=4,gres/gpu:h100=1,gres/gpu=1,mem=32G,node=1|atl1-1-03-010-25-0
+7463160_0.batch|FAILED|00:04:42|282|1:0|cpu=4,gres/gpu:h100=1,gres/gpu=1,mem=32G,node=1|atl1-1-03-010-25-0
+7463160_0.extern|COMPLETED|00:04:43|283|0:0|billing=4,cpu=4,gres/gpu:h100=1,gres/gpu=1,mem=32G,node=1|atl1-1-03-010-25-0
+7463160_0.0|COMPLETED|00:01:58|118|0:0|cpu=1,gres/gpu:h100=1,gres/gpu=1,mem=32G,node=1|atl1-1-03-010-25-0
+7463302_0|COMPLETED|00:05:08|308|0:0|billing=4,cpu=4,gres/gpu:h100=1,gres/gpu=1,mem=32G,node=1|atl1-1-03-010-10-0
+7463302_0.batch|COMPLETED|00:05:08|308|0:0|cpu=4,gres/gpu:h100=1,gres/gpu=1,mem=32G,node=1|atl1-1-03-010-10-0
+7463302_0.extern|COMPLETED|00:05:08|308|0:0|billing=4,cpu=4,gres/gpu:h100=1,gres/gpu=1,mem=32G,node=1|atl1-1-03-010-10-0
