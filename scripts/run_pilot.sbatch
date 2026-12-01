@@ -33,7 +33,7 @@ PACE_CACHE_ROOT="${PACE_CACHE_ROOT:-${HOME}/scratch/.cache}"
 export PATH="$HOME/.local/bin:$PATH"
 export XDG_CACHE_HOME="${XDG_CACHE_HOME:-${PACE_CACHE_ROOT}/${GPU_TAG}}"
 export UV_CACHE_DIR="${UV_CACHE_DIR:-${PACE_CACHE_ROOT}/uv}"
-export HF_HOME="${HF_HOME:-${PACE_CACHE_ROOT}/huggingface}"
+export HF_HOME="${HF_HOME_OVERRIDE:-${PACE_CACHE_ROOT}/huggingface}"
 export HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-1}"
 export VLLM_BATCH_INVARIANT="${VLLM_BATCH_INVARIANT:-0}"
 export PYTHONUNBUFFERED=1
@@ -41,6 +41,7 @@ export PYTHONUNBUFFERED=1
 mkdir -p results "${OUT_DIR}" "${XDG_CACHE_HOME}" "${UV_CACHE_DIR}" "${HF_HOME}"
 
 echo "Host: $(hostname)"
+echo "HF_HOME: ${HF_HOME}"
 nvidia-smi --query-gpu=name,memory.total,compute_cap --format=csv,noheader
 
 uv run --no-sync python scripts/run_experiment.py \

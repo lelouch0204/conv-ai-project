@@ -1,0 +1,134 @@
+[
+  {
+    "policy_name": "fixed_interval",
+    "load_regime": "light",
+    "arrival_rate_rps": 0.25,
+    "seed": 1,
+    "num_turns": 12,
+    "warmup_turns": 4,
+    "ttfs_p50_ms": 260.87,
+    "ttfs_p95_ms": 486.1,
+    "ttfs_mean_ms": 263.34,
+    "ttft_p50_ms": 78.38,
+    "ttft_p95_ms": 85.95,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 41.67,
+    "goodput_turns_per_sec": 0.156,
+    "goodput_tokens_per_sec": 17.04,
+    "total_drafted_tokens": 1106,
+    "total_accepted_tokens": 147,
+    "total_canceled_tokens": 959,
+    "mean_acceptance_rate": 0.1329,
+    "mean_p0_queue_wait_ms": 13.38,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 32034.67,
+    "by_family": {
+      "correction": {
+        "count": 1.0,
+        "ttfs_p50_ms": 76.28,
+        "ttfs_p95_ms": 76.28,
+        "acceptance_rate": 0.0964
+      },
+      "daily": {
+        "count": 7.0,
+        "ttfs_p50_ms": 168.25,
+        "ttfs_p95_ms": 390.25,
+        "acceptance_rate": 0.1806
+      },
+      "entity_tracking": {
+        "count": 4.0,
+        "ttfs_p50_ms": 414.15,
+        "ttfs_p95_ms": 537.84,
+        "acceptance_rate": 0.051
+      }
+    }
+  },
+  {
+    "policy_name": "fixed_interval",
+    "load_regime": "intermediate",
+    "arrival_rate_rps": 1.6,
+    "seed": 1,
+    "num_turns": 12,
+    "warmup_turns": 4,
+    "ttfs_p50_ms": 259.31,
+    "ttfs_p95_ms": 629.94,
+    "ttfs_mean_ms": 307.14,
+    "ttft_p50_ms": 73.01,
+    "ttft_p95_ms": 87.19,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 50.0,
+    "goodput_turns_per_sec": 0.457,
+    "goodput_tokens_per_sec": 41.55,
+    "total_drafted_tokens": 1133,
+    "total_accepted_tokens": 132,
+    "total_canceled_tokens": 1001,
+    "mean_acceptance_rate": 0.1165,
+    "mean_p0_queue_wait_ms": 12.05,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 13140.64,
+    "by_family": {
+      "correction": {
+        "count": 3.0,
+        "ttfs_p50_ms": 90.8,
+        "ttfs_p95_ms": 164.1,
+        "acceptance_rate": 0.1118
+      },
+      "daily": {
+        "count": 5.0,
+        "ttfs_p50_ms": 172.28,
+        "ttfs_p95_ms": 379.14,
+        "acceptance_rate": 0.1627
+      },
+      "entity_tracking": {
+        "count": 4.0,
+        "ttfs_p50_ms": 559.99,
+        "ttfs_p95_ms": 662.6,
+        "acceptance_rate": 0.0492
+      }
+    }
+  },
+  {
+    "policy_name": "fixed_interval",
+    "load_regime": "heavy",
+    "arrival_rate_rps": 4.2,
+    "seed": 1,
+    "num_turns": 12,
+    "warmup_turns": 4,
+    "ttfs_p50_ms": 226.27,
+    "ttfs_p95_ms": 678.2,
+    "ttfs_mean_ms": 303.84,
+    "ttft_p50_ms": 74.79,
+    "ttft_p95_ms": 84.2,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 50.0,
+    "goodput_turns_per_sec": 0.566,
+    "goodput_tokens_per_sec": 51.48,
+    "total_drafted_tokens": 996,
+    "total_accepted_tokens": 134,
+    "total_canceled_tokens": 862,
+    "mean_acceptance_rate": 0.1345,
+    "mean_p0_queue_wait_ms": 10.93,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 10605.29,
+    "by_family": {
+      "correction": {
+        "count": 3.0,
+        "ttfs_p50_ms": 79.14,
+        "ttfs_p95_ms": 88.26,
+        "acceptance_rate": 0.1521
+      },
+      "daily": {
+        "count": 5.0,
+        "ttfs_p50_ms": 188.79,
+        "ttfs_p95_ms": 527.66,
+        "acceptance_rate": 0.1913
+      },
+      "entity_tracking": {
+        "count": 4.0,
+        "ttfs_p50_ms": 439.19,
+        "ttfs_p95_ms": 784.08,
+        "acceptance_rate": 0.034
+      }
+    }
+  }
+]
