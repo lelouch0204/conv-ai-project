@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -23,7 +24,13 @@ from src.controllers import (
     ReuseOnlyController,
     make_controller,
 )
-from src.data import build_lmsys_dataset, load_traces, validate_split_isolation
+from src.data import (
+    build_lmsys_dataset,
+    build_mt_bench_dataset,
+    load_mt_bench_turn1_answers,
+    load_traces,
+    validate_split_isolation,
+)
 from src.engine import CalibratedMockEngine, VLLMEngine
 from src.scheduler import PriorityGateway
 from src.simulator import ReplayHarness, generate_workload_schedule
@@ -451,6 +458,80 @@ class TestCorrectness(unittest.TestCase):
                 metrics, summary = harness.run(schedule, make_controller(pol), "light", 0.5, 1)
                 self.assertEqual(summary.num_turns, 8)
                 rows.extend(m.to_dict() for m in metrics)
+            audit = audit_turn_rows(rows)
+            self.assertTrue(audit["artifact_consistent"], audit)
+
+    def test_mt_bench_dataset_builder_and_multiturn_replay(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            dev, held = build_mt_bench_dataset(
+                tmp_dir / "two_turn",
+                questions_path=ROOT / "data/mt_bench/question.jsonl",
+                answers_path=ROOT / "data/mt_bench/turn1_answers_gpt4.jsonl",
+                seed=42,
+            )
+            self.assertEqual(len(dev), 80)
+            self.assertEqual(len(held), 80)
+            self.assertEqual(len({t.conversation_id for t in dev}), 40)
+            self.assertEqual(len({t.conversation_id for t in held}), 40)
+            validate_split_isolation(dev, held)
+
+            dev_cats = Counter(t.family for t in dev)
+            held_cats = Counter(t.family for t in held)
+            self.assertEqual(len(dev_cats), 8)
+            self.assertEqual(dev_cats, held_cats)
+            self.assertTrue(all(cnt == 10 for cnt in dev_cats.values()))
+
+            for trace in dev:
+                if trace.turn_id == 0:
+                    self.assertEqual(trace.history, [])
+                else:
+                    self.assertEqual(trace.turn_id, 1)
+                    self.assertEqual(len(trace.history), 2)
+                    self.assertEqual([m["role"] for m in trace.history], ["user", "assistant"])
+
+            # Verify single-turn (max_turns=1) builder without Turn-1 answers
+            dev_1t, held_1t = build_mt_bench_dataset(
+                tmp_dir / "one_turn",
+                questions_path=ROOT / "data/mt_bench/question.jsonl",
+                answers_path=None,
+                seed=42,
+                max_turns=1,
+            )
+            self.assertEqual(len(dev_1t), 40)
+            self.assertEqual(len(held_1t), 40)
+            validate_split_isolation(dev_1t, held_1t)
+
+            # Verify FastChat model_answer and ReplayHarness turns JSONL Turn-1 parsers
+            fastchat_ans = tmp_dir / "fastchat_ans.jsonl"
+            fastchat_ans.write_text(
+                json.dumps({"question_id": 81, "model_id": "qwen2.5-7b", "choices": [{"turns": ["Custom fastchat reply", "Followup"]}]}) + "\n",
+                encoding="utf-8",
+            )
+            parsed_fc = load_mt_bench_turn1_answers(fastchat_ans)
+            self.assertEqual(parsed_fc[81], ("Custom fastchat reply", "qwen2.5-7b"))
+
+            replay_ans = tmp_dir / "turns_replay.jsonl"
+            replay_ans.write_text(
+                json.dumps({"conversation_id": "dev_mt_bench_081#s0", "turn_id": 0, "policy_name": "no_draft", "response_text": "Turn 0 reply"}) + "\n"
+                + json.dumps({"conversation_id": "dev_mt_bench_081#s0", "turn_id": 1, "policy_name": "no_draft", "response_text": "Turn 1 ignore"}) + "\n",
+                encoding="utf-8",
+            )
+            parsed_rp = load_mt_bench_turn1_answers(replay_ans)
+            self.assertEqual(parsed_rp[81], ("Turn 0 reply", "no_draft"))
+
+            # End-to-end multi-turn replay across policies
+            schedule = generate_workload_schedule(dev, 0.8, seed=1, target_turns=16)
+            harness = ReplayHarness(CalibratedMockEngine(), warmup_turns=2)
+            rows = []
+            categories_seen = set()
+            for pol in ("no_draft", "fixed_interval", "load_reuse_adaptive"):
+                metrics, summary = harness.run(schedule, make_controller(pol), "light", 0.8, 1)
+                self.assertEqual(summary.num_turns, 14)
+                categories_seen.update(summary.by_family.keys())
+                rows.extend(m.to_dict() for m in metrics)
+            self.assertTrue(categories_seen <= set(dev_cats.keys()))
+            self.assertGreaterEqual(len(categories_seen), 2)
             audit = audit_turn_rows(rows)
             self.assertTrue(audit["artifact_consistent"], audit)
 
