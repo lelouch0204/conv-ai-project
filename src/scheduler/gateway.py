@@ -224,6 +224,7 @@ class PriorityGateway:
             prior_tokens = list(conv.active_draft_tokens) if keep_prior else []
             conv.last_draft_trigger_ms = now_ms
             conv.active_draft_version = conv.partial_version
+            conv.active_draft_partial_text = partial_text
             draft_req = _DraftRequest(
                 request_id=f"{conversation_id}:t{turn_id}:v{conv.partial_version}",
                 conversation_id=conversation_id,
@@ -267,6 +268,11 @@ class PriorityGateway:
             conversation_id, turn_id, discard_generated_tokens=False
         )
         candidate_draft = list(conv.active_draft_tokens)
+        key = (conversation_id, turn_id)
+        if candidate_draft and not self.controller.should_verify_draft(conv, final_text):
+            self._turn_canceled_counts[key] = self._turn_canceled_counts.get(key, 0) + len(candidate_draft)
+            candidate_draft = []
+
         conv.active_draft_tokens = []
         conv.active_draft_version = -1
 
@@ -483,6 +489,8 @@ class PriorityGateway:
                 bonus_emitted = max(0, len(seq_state.generated_tokens) - ver_res.accepted_count)
                 self._turn_canceled_counts[key] = self._turn_canceled_counts.get(key, 0) + rejected
                 self._turn_drafted_counts[key] = self._turn_drafted_counts.get(key, 0) + bonus_emitted
+                if conv is not None:
+                    conv.last_intermediate_acceptance = ver_res.accepted_count / len(draft_req.prior_draft_tokens)
                 if conv is not None and conv.active_draft_version == draft_req.partial_version:
                     conv.active_draft_tokens = list(seq_state.generated_tokens)
                 draft_req.remaining_budget = max(

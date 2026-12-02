@@ -137,6 +137,7 @@ class ConversationState:
 
     conversation_id: str
     turn_id: int = 0
+    last_intermediate_acceptance: float = 1.0
     history: List[Dict[str, str]] = field(default_factory=list)
     previous_partial_text: str = ""
     current_partial_text: str = ""
@@ -161,6 +162,7 @@ class ConversationState:
         self.history = [dict(m) for m in history]
         self.previous_partial_text = ""
         self.current_partial_text = ""
+        self.last_intermediate_acceptance = 1.0
         self.partial_history = []
         self.partial_version = 0
         self.utterance_start_ms = utterance_start_ms
@@ -239,3 +241,6 @@ class BaseController:
     ) -> None:
         """Optional hook called after P0 verification completes."""
         return None
+
+    def should_verify_draft(self, conv_state, final_text):
+        return True

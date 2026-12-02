@@ -7,8 +7,8 @@
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=32G
-#SBATCH --gres=gpu:l40s:1
-#SBATCH --time=00:25:00
+#SBATCH --gres=gpu:h100:1
+#SBATCH --time=01:00:00
 
 set -euo pipefail
 
@@ -27,6 +27,7 @@ TARGET_TURNS="${TARGET_TURNS:-16}"
 WARMUP_TURNS="${WARMUP_TURNS:-4}"
 POLICIES="${POLICIES:-no_draft,fixed_interval,load_reuse_adaptive,reuse_only}"
 SEEDS="${SEEDS:-1}"
+SPLIT="${SPLIT:-dev}"
 OUT_DIR="${OUT_DIR:-results/${GPU_TAG}/run-${SLURM_JOB_ID:-local}}"
 
 PACE_CACHE_ROOT="${PACE_CACHE_ROOT:-${HOME}/scratch/.cache}"
@@ -48,7 +49,7 @@ uv run --no-sync python scripts/run_experiment.py \
   --mode vllm \
   "${MODEL_ARGS[@]}" \
   --dtype "${DTYPE}" \
-  --split dev \
+  --split "${SPLIT}" \
   --policies "${POLICIES}" \
   --loads "${LOADS}" \
   --seeds "${SEEDS}" \
@@ -56,4 +57,4 @@ uv run --no-sync python scripts/run_experiment.py \
   --warmup_turns "${WARMUP_TURNS}" \
   --output_dir "${OUT_DIR}"
 
-uv run --no-sync python scripts/visualize_run.py "${OUT_DIR}/turns_vllm_dev.jsonl" --ascii
+uv run --no-sync python scripts/visualize_run.py "${OUT_DIR}/turns_vllm_${SPLIT}.jsonl" --ascii
