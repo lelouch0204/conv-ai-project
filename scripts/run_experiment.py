@@ -137,7 +137,7 @@ def main() -> None:
     parser.add_argument("--model_revision", default=None, help="Pin a model/tokenizer checkpoint revision")
     parser.add_argument("--dtype", default="bfloat16")
     parser.add_argument("--data_dir", default=str(PROJECT_ROOT / "data" / "fdb_v2_sample"))
-    parser.add_argument("--split", choices=["dev", "held_out"], default="dev")
+    parser.add_argument("--split", choices=["dev", "held_out", "all"], default="dev")
     parser.add_argument("--policies", default=",".join(DEFAULT_POLICIES))
     parser.add_argument("--loads", default="light,intermediate,heavy")
     parser.add_argument("--seeds", default="1,2,3")
@@ -179,8 +179,11 @@ def main() -> None:
     data_dir = Path(args.data_dir)
     trace_file = data_dir / f"{args.split}.jsonl"
     if not trace_file.exists():
-        print(f"Generating sample FDB-v2 traces under {data_dir} ...")
-        build_sample_fdb_v2_dataset(data_dir, seed=42)
+        if args.split != "all" and data_dir.name == "fdb_v2_sample":
+            print(f"Generating sample FDB-v2 traces under {data_dir} ...")
+            build_sample_fdb_v2_dataset(data_dir, seed=42)
+        else:
+            parser.error(f"Trace file not found: {trace_file}")
 
     traces = load_traces(trace_file)
     if not traces:

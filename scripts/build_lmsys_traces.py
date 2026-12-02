@@ -10,7 +10,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.data import build_lmsys_dataset
+from src.data import build_lmsys_all_traces, build_lmsys_dataset
 
 
 def main() -> None:
@@ -23,7 +23,7 @@ def main() -> None:
     parser.add_argument(
         "--output_dir",
         default=str(PROJECT_ROOT / "data" / "lmsys"),
-        help="Output directory for dev.jsonl and held_out.jsonl.",
+        help="Output directory for dev.jsonl, held_out.jsonl, and all.jsonl.",
     )
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--dev_fraction", type=float, default=0.5)
@@ -51,9 +51,17 @@ def main() -> None:
         include_system_prompt=args.include_system_prompt,
         deduplicate=not args.keep_duplicates,
     )
+    all_traces = build_lmsys_all_traces(
+        output_path=Path(args.output_dir) / "all.jsonl",
+        source_path=args.source,
+        chars_per_minute=args.chars_per_minute,
+        partial_interval_ms=args.partial_interval_ms,
+        include_system_prompt=args.include_system_prompt,
+    )
     print(
         f"Built LMSYS traces under {args.output_dir}: "
-        f"{len(dev_traces)} dev, {len(held_traces)} held_out (split isolation validated)."
+        f"{len(dev_traces)} dev, {len(held_traces)} held_out (split isolation validated), "
+        f"{len(all_traces)} all."
     )
 
 
