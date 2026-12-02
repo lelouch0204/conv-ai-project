@@ -22,9 +22,12 @@ MODEL_ARGS=(--model_name "${MODEL_NAME}")
 if [[ -n "${MODEL_REVISION:-}" ]]; then
   MODEL_ARGS+=(--model_revision "${MODEL_REVISION}")
 fi
+DATA_DIR="${DATA_DIR:-data/fdb_v2_sample}"
+SPLIT="${SPLIT:-dev}"
 LOADS="${LOADS:-light,intermediate,heavy}"
 TARGET_TURNS="${TARGET_TURNS:-16}"
 WARMUP_TURNS="${WARMUP_TURNS:-4}"
+MAX_NEW_TOKENS="${MAX_NEW_TOKENS:-48}"
 POLICIES="${POLICIES:-no_draft,fixed_interval,load_reuse_adaptive,reuse_only}"
 SEEDS="${SEEDS:-1}"
 OUT_DIR="${OUT_DIR:-results/${GPU_TAG}/run-${SLURM_JOB_ID:-local}}"
@@ -48,12 +51,14 @@ uv run --no-sync python scripts/run_experiment.py \
   --mode vllm \
   "${MODEL_ARGS[@]}" \
   --dtype "${DTYPE}" \
-  --split dev \
+  --data_dir "${DATA_DIR}" \
+  --split "${SPLIT}" \
   --policies "${POLICIES}" \
   --loads "${LOADS}" \
   --seeds "${SEEDS}" \
   --target_turns "${TARGET_TURNS}" \
   --warmup_turns "${WARMUP_TURNS}" \
+  --max_new_tokens "${MAX_NEW_TOKENS}" \
   --output_dir "${OUT_DIR}"
 
-uv run --no-sync python scripts/visualize_run.py "${OUT_DIR}/turns_vllm_dev.jsonl" --ascii
+uv run --no-sync python scripts/visualize_run.py "${OUT_DIR}/turns_vllm_${SPLIT}.jsonl" --ascii

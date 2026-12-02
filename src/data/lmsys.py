@@ -189,3 +189,28 @@ def build_lmsys_dataset(
     save_traces(dev_traces, out_path / "dev.jsonl")
     save_traces(held_traces, out_path / "held_out.jsonl")
     return dev_traces, held_traces
+
+
+def build_lmsys_all_traces(
+    output_path: Union[str, Path],
+    source_path: Union[str, Path] = DEFAULT_LMSYS_PROMPTS_PATH,
+    chars_per_minute: float = 600.0,
+    partial_interval_ms: float = 250.0,
+    include_system_prompt: bool = False,
+) -> List[TurnTrace]:
+    """Convert all LMSYS prompts (preserving all 100 entries) into a single JSONL trace file."""
+    prompts = load_lmsys_prompts(source_path)
+    traces = [
+        prompt_to_turn_trace(
+            prompt=prompt,
+            conversation_id=f"lmsys_{idx:03d}",
+            chars_per_minute=chars_per_minute,
+            partial_interval_ms=partial_interval_ms,
+            include_system_prompt=include_system_prompt,
+        )
+        for idx, prompt in enumerate(prompts)
+    ]
+    out_file = Path(output_path)
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+    save_traces(traces, out_file)
+    return traces
