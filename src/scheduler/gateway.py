@@ -7,8 +7,10 @@ from dataclasses import dataclass, field
 from typing import Any, Deque, Dict, List, Optional, Sequence, Tuple
 
 from src.controllers.base import (
+    ActiveDraftInfo,
     BaseController,
     ConversationState,
+    QueuedDraftInfo,
     ServerState,
 )
 from src.engine.base import (
@@ -53,6 +55,7 @@ class _DraftRequest:
     prior_draft_tokens: List[Any] = field(default_factory=list)
     seq_state: Optional[ActiveSequenceState] = None
     canceled: bool = False
+    enqueued_ms: float = 0.0
 
 
 @dataclass
@@ -131,6 +134,14 @@ class PriorityGateway:
         self.p1_waiting_prefill: Deque[_DraftRequest] = deque()
         self.p1_decoding: List[_DraftRequest] = []
         self._recent_step_ms: float = 0.0
+        self._ema_decode_step_ms: float = 0.0
+        self._ema_p1_write_ms: float = 0.0
+
+    @staticmethod
+    def _update_ema(prev: float, sample: float, alpha: float = 0.25) -> float:
+        if prev <= 0.0:
+            return float(sample)
+        return (1.0 - alpha) * prev + alpha * float(sample)
 
     def _get_or_create_conv(self, conv_id: str) -> ConversationState:
         if conv_id not in self.conversations:
@@ -147,6 +158,8 @@ class PriorityGateway:
             current_batch_size=len(self.p0_decoding) + len(self.p1_decoding),
             max_batch_size=self.max_batch_size,
             recent_step_ms=self._recent_step_ms,
+            ema_decode_step_ms=self._ema_decode_step_ms,
+            ema_p1_write_ms=self._ema_p1_write_ms,
         )
 
     def has_work(self) -> bool:
@@ -162,8 +175,9 @@ class PriorityGateway:
         conv_id: str,
         turn_id: int,
         discard_generated_tokens: bool,
+        cancel_decoding: bool = True,
     ) -> None:
-        """Remove any queued or decoding P1 draft for ``conv_id``."""
+        """Remove queued (and optionally active decoding) P1 drafts for ``conv_id``."""
         conv_state = self.conversations.get(conv_id)
         key = (conv_id, turn_id)
 
@@ -176,14 +190,15 @@ class PriorityGateway:
                 kept_wait.append(req)
         self.p1_waiting_prefill = kept_wait
 
-        kept_dec: List[_DraftRequest] = []
-        for req in self.p1_decoding:
-            if req.conversation_id == conv_id:
-                req.canceled = True
-                self.engine.release_sequence(req.seq_state)
-            else:
-                kept_dec.append(req)
-        self.p1_decoding = kept_dec
+        if cancel_decoding:
+            kept_dec: List[_DraftRequest] = []
+            for req in self.p1_decoding:
+                if req.conversation_id == conv_id:
+                    req.canceled = True
+                    self.engine.release_sequence(req.seq_state)
+                else:
+                    kept_dec.append(req)
+            self.p1_decoding = kept_dec
 
         if discard_generated_tokens and conv_state is not None and conv_state.active_draft_tokens:
             self._turn_canceled_counts[key] = self._turn_canceled_counts.get(key, 0) + len(
@@ -191,6 +206,7 @@ class PriorityGateway:
             )
             conv_state.active_draft_tokens = []
             conv_state.active_draft_version = -1
+            conv_state.active_draft_partial_text = ""
 
     def on_partial_arrive(
         self,
@@ -224,7 +240,6 @@ class PriorityGateway:
             prior_tokens = list(conv.active_draft_tokens) if keep_prior else []
             conv.last_draft_trigger_ms = now_ms
             conv.active_draft_version = conv.partial_version
-            conv.active_draft_partial_text = partial_text
             draft_req = _DraftRequest(
                 request_id=f"{conversation_id}:t{turn_id}:v{conv.partial_version}",
                 conversation_id=conversation_id,
@@ -234,14 +249,18 @@ class PriorityGateway:
                 partial_text=partial_text,
                 remaining_budget=int(decision.draft_budget_tokens),
                 prior_draft_tokens=prior_tokens,
+                enqueued_ms=now_ms,
             )
             self.p1_waiting_prefill.append(draft_req)
         else:
-            # Stop extending an obsolete P1 draft; discard tokens if controller signals revision
+            discard = bool(decision.discard_existing_draft)
+            keep_decoding = bool(getattr(decision, "keep_active_decoding", False)) and not discard
+            # Stop extending an obsolete P1 draft unless controller opts to keep active decode running
             self._cancel_draft_for_conversation(
                 conversation_id,
                 turn_id,
-                discard_generated_tokens=bool(decision.discard_existing_draft),
+                discard_generated_tokens=discard,
+                cancel_decoding=not keep_decoding,
             )
 
     def on_final_arrive(
@@ -275,6 +294,7 @@ class PriorityGateway:
 
         conv.active_draft_tokens = []
         conv.active_draft_version = -1
+        conv.active_draft_partial_text = ""
 
         key = (conversation_id, turn_id)
         drafted_total = self._turn_drafted_counts.get(key, 0)
@@ -335,6 +355,14 @@ class PriorityGateway:
         if conv is not None and total_drafted > 0:
             conv.update_accepted_ema(accepted)
             self.controller.on_turn_verified(conv, accepted, total_drafted)
+        if conv is not None:
+            self.controller.on_turn_completed(
+                conv,
+                accepted_tokens=accepted,
+                drafted_tokens=total_drafted,
+                queue_wait_ms=req.queue_wait_ms,
+                final_text=req.final_text,
+            )
 
         ttft_val = req.ttft_ms if req.ttft_ms is not None else max(0.0, completion_ms - req.utterance_end_ms)
         ttfs_val = req.ttfs_ms if req.ttfs_ms is not None else max(0.0, completion_ms - req.utterance_end_ms)
@@ -361,14 +389,36 @@ class PriorityGateway:
             response_text=out_text,
         )
 
-    def _evict_p1_if_needed_for_p0(self) -> None:
+    def _evict_p1_if_needed_for_p0(self, now_ms: float) -> None:
         """Evict background P1 drafts when foreground P0 needs batch capacity."""
         while self.p1_decoding and (
             len(self.p0_decoding) + len(self.p1_decoding) >= self.max_batch_size
         ):
-            evicted = self.p1_decoding.pop()
+            server_state = self.get_server_state(now_ms)
+            infos = [
+                ActiveDraftInfo(
+                    conversation_id=d.conversation_id,
+                    turn_id=d.turn_id,
+                    partial_version=d.partial_version,
+                    partial_text=d.partial_text,
+                    generated_len=len(d.seq_state.generated_tokens) if d.seq_state else 0,
+                    remaining_budget=d.remaining_budget,
+                    tier=(
+                        self.conversations[d.conversation_id].draft_tier
+                        if d.conversation_id in self.conversations
+                        else "probation"
+                    ),
+                )
+                for d in self.p1_decoding
+            ]
+            idx = self.controller.select_p1_eviction_index(infos, self.conversations, server_state)
+            idx = max(0, min(len(self.p1_decoding) - 1, int(idx)))
+            evicted = self.p1_decoding.pop(idx)
             evicted.canceled = True
             self.engine.release_sequence(evicted.seq_state)
+            conv = self.conversations.get(evicted.conversation_id)
+            if conv is not None:
+                self.controller.on_p1_evicted(conv, infos[idx], server_state)
 
     def _record_step(
         self,
@@ -403,7 +453,7 @@ class PriorityGateway:
 
         # 1. Strict Priority 0 prefill/verification when batch capacity is available
         if self.p0_waiting_prefill:
-            self._evict_p1_if_needed_for_p0()
+            self._evict_p1_if_needed_for_p0(now_ms)
             if len(self.p0_decoding) < self.max_batch_size:
                 req = self.p0_waiting_prefill.popleft()
                 req.queue_wait_ms = max(0.0, now_ms - req.utterance_end_ms)
@@ -450,17 +500,68 @@ class PriorityGateway:
                     self.p0_decoding.append(req)
                 return step_ms, completions
 
-        background_allowed = self.controller.allow_background_work(self.get_server_state(now_ms))
+        server_state = self.get_server_state(now_ms)
 
-        # 2. P1 prefills may contend with P0 under load-blind policies. The load
-        # controller additionally gates execution, so already-admitted work pauses.
+        # Purge stale/low-value queued P1 drafts before deciding whether to run Step 2
+        if self.p1_waiting_prefill:
+            kept_p1: Deque[_DraftRequest] = deque()
+            while self.p1_waiting_prefill:
+                dreq = self.p1_waiting_prefill.popleft()
+                q_info = QueuedDraftInfo(
+                    conversation_id=dreq.conversation_id,
+                    turn_id=dreq.turn_id,
+                    partial_version=dreq.partial_version,
+                    partial_text=dreq.partial_text,
+                    enqueued_ms=dreq.enqueued_ms,
+                    prior_draft_len=len(dreq.prior_draft_tokens),
+                    remaining_budget=dreq.remaining_budget,
+                )
+                if self.controller.should_drop_queued_p1(
+                    self.conversations.get(dreq.conversation_id), q_info, server_state
+                ):
+                    dreq.canceled = True
+                else:
+                    kept_p1.append(dreq)
+            self.p1_waiting_prefill = kept_p1
+            server_state = self.get_server_state(now_ms)
+
+        p1_prefill_allowed = self.controller.allow_p1_prefill(server_state)
+        p1_decode_allowed = self.controller.allow_p1_decode(server_state)
+
+        # 2. P1 prefills may contend with P0 under load-blind policies. Controllers may
+        # gate blocking P1 writes separately from piggybacked P1 decode steps.
         if (
-            background_allowed
+            p1_prefill_allowed
             and not self.p0_waiting_prefill
             and self.p1_waiting_prefill
             and (len(self.p0_decoding) + len(self.p1_decoding)) < self.max_batch_size
         ):
-            draft_req = self.p1_waiting_prefill.popleft()
+            if len(self.p1_waiting_prefill) == 1:
+                draft_req = self.p1_waiting_prefill.popleft()
+            else:
+                q_infos = [
+                    QueuedDraftInfo(
+                        conversation_id=d.conversation_id,
+                        turn_id=d.turn_id,
+                        partial_version=d.partial_version,
+                        partial_text=d.partial_text,
+                        enqueued_ms=d.enqueued_ms,
+                        prior_draft_len=len(d.prior_draft_tokens),
+                        remaining_budget=d.remaining_budget,
+                    )
+                    for d in self.p1_waiting_prefill
+                ]
+                sel_idx = self.controller.select_p1_prefill_index(
+                    q_infos, self.conversations, server_state
+                )
+                sel_idx = max(0, min(len(self.p1_waiting_prefill) - 1, int(sel_idx)))
+                if sel_idx == 0:
+                    draft_req = self.p1_waiting_prefill.popleft()
+                else:
+                    q_list = list(self.p1_waiting_prefill)
+                    draft_req = q_list.pop(sel_idx)
+                    self.p1_waiting_prefill = deque(q_list)
+
             conv = self.conversations.get(draft_req.conversation_id)
             key = (draft_req.conversation_id, draft_req.turn_id)
 
@@ -477,6 +578,7 @@ class PriorityGateway:
                 draft_req.seq_state = seq_state
                 step_ms = max(0.1, ver_res.prefill_time_ms)
                 self._recent_step_ms = step_ms
+                self._ema_p1_write_ms = self._update_ema(self._ema_p1_write_ms, step_ms)
                 self._record_step(
                     start_ms=now_ms,
                     end_ms=now_ms + step_ms,
@@ -485,14 +587,27 @@ class PriorityGateway:
                     p0_convs=[],
                     p1_convs=[f"{draft_req.conversation_id}:t{draft_req.turn_id}"],
                 )
-                rejected = max(0, len(draft_req.prior_draft_tokens) - ver_res.accepted_count)
+                prior_cnt = len(draft_req.prior_draft_tokens)
+                rejected = max(0, prior_cnt - ver_res.accepted_count)
                 bonus_emitted = max(0, len(seq_state.generated_tokens) - ver_res.accepted_count)
                 self._turn_canceled_counts[key] = self._turn_canceled_counts.get(key, 0) + rejected
                 self._turn_drafted_counts[key] = self._turn_drafted_counts.get(key, 0) + bonus_emitted
                 if conv is not None:
-                    conv.last_intermediate_acceptance = ver_res.accepted_count / len(draft_req.prior_draft_tokens)
-                if conv is not None and conv.active_draft_version == draft_req.partial_version:
-                    conv.active_draft_tokens = list(seq_state.generated_tokens)
+                    conv.last_intermediate_acceptance = ver_res.accepted_count / prior_cnt
+                    conv.turn_refresh_count += 1
+                    conv.last_draft_word_count = len(draft_req.partial_text.split())
+                    if conv.active_draft_version == draft_req.partial_version:
+                        conv.active_draft_tokens = list(seq_state.generated_tokens)
+                        conv.active_draft_partial_text = draft_req.partial_text
+                    self.controller.on_p1_write_complete(
+                        conv,
+                        is_verify=True,
+                        step_ms=step_ms,
+                        accepted_count=ver_res.accepted_count,
+                        prior_count=prior_cnt,
+                        emitted_count=bonus_emitted,
+                        server_state=self.get_server_state(now_ms + step_ms),
+                    )
                 draft_req.remaining_budget = max(
                     0,
                     min(
@@ -512,6 +627,7 @@ class PriorityGateway:
                 draft_req.seq_state = seq_state
                 step_ms = max(0.1, prefill_ms)
                 self._recent_step_ms = step_ms
+                self._ema_p1_write_ms = self._update_ema(self._ema_p1_write_ms, step_ms)
                 self._record_step(
                     start_ms=now_ms,
                     end_ms=now_ms + step_ms,
@@ -523,8 +639,21 @@ class PriorityGateway:
 
                 emitted_n = len(seq_state.generated_tokens)
                 self._turn_drafted_counts[key] = self._turn_drafted_counts.get(key, 0) + emitted_n
-                if conv is not None and conv.active_draft_version == draft_req.partial_version:
-                    conv.active_draft_tokens = list(seq_state.generated_tokens)
+                if conv is not None:
+                    conv.turn_refresh_count += 1
+                    conv.last_draft_word_count = len(draft_req.partial_text.split())
+                    if conv.active_draft_version == draft_req.partial_version:
+                        conv.active_draft_tokens = list(seq_state.generated_tokens)
+                        conv.active_draft_partial_text = draft_req.partial_text
+                    self.controller.on_p1_write_complete(
+                        conv,
+                        is_verify=False,
+                        step_ms=step_ms,
+                        accepted_count=0,
+                        prior_count=0,
+                        emitted_count=emitted_n,
+                        server_state=self.get_server_state(now_ms + step_ms),
+                    )
                 draft_req.remaining_budget = max(
                     0,
                     min(
@@ -546,7 +675,7 @@ class PriorityGateway:
             assert req.seq_state is not None
             batch_seqs.append(req.seq_state)
 
-        remaining_slots = max(0, self.max_batch_size - len(batch_seqs)) if background_allowed else 0
+        remaining_slots = max(0, self.max_batch_size - len(batch_seqs)) if p1_decode_allowed else 0
         p1_active = list(self.p1_decoding[:remaining_slots])
         for dreq in p1_active:
             assert dreq.seq_state is not None
@@ -558,6 +687,7 @@ class PriorityGateway:
         emitted_tokens, step_ms = self.engine.decode_step(batch_seqs)
         step_ms = max(0.1, step_ms)
         self._recent_step_ms = step_ms
+        self._ema_decode_step_ms = self._update_ema(self._ema_decode_step_ms, step_ms)
         end_ms = now_ms + step_ms
         self._record_step(
             start_ms=now_ms,

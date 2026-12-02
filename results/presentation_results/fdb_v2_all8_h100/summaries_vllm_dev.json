@@ -1,0 +1,1058 @@
+[
+  {
+    "policy_name": "no_draft",
+    "load_regime": "light",
+    "arrival_rate_rps": 0.5,
+    "seed": 1,
+    "num_turns": 56,
+    "warmup_turns": 8,
+    "ttfs_p50_ms": 370.48,
+    "ttfs_p95_ms": 481.64,
+    "ttfs_mean_ms": 343.14,
+    "ttft_p50_ms": 19.33,
+    "ttft_p95_ms": 66.41,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 19.64,
+    "goodput_turns_per_sec": 0.096,
+    "goodput_tokens_per_sec": 22.35,
+    "total_drafted_tokens": 0,
+    "total_accepted_tokens": 0,
+    "total_canceled_tokens": 0,
+    "mean_acceptance_rate": 0.0,
+    "mean_p0_queue_wait_ms": 4.09,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 114898.7,
+    "by_family": {
+      "correction": {
+        "count": 12.0,
+        "ttfs_p50_ms": 246.31,
+        "ttfs_p95_ms": 376.08,
+        "acceptance_rate": 0.0
+      },
+      "daily": {
+        "count": 26.0,
+        "ttfs_p50_ms": 431.02,
+        "ttfs_p95_ms": 493.35,
+        "acceptance_rate": 0.0
+      },
+      "entity_tracking": {
+        "count": 18.0,
+        "ttfs_p50_ms": 370.48,
+        "ttfs_p95_ms": 471.03,
+        "acceptance_rate": 0.0
+      }
+    }
+  },
+  {
+    "policy_name": "fixed_interval",
+    "load_regime": "light",
+    "arrival_rate_rps": 0.5,
+    "seed": 1,
+    "num_turns": 56,
+    "warmup_turns": 8,
+    "ttfs_p50_ms": 172.47,
+    "ttfs_p95_ms": 426.01,
+    "ttfs_mean_ms": 210.6,
+    "ttft_p50_ms": 57.36,
+    "ttft_p95_ms": 64.99,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 50.0,
+    "goodput_turns_per_sec": 0.244,
+    "goodput_tokens_per_sec": 22.38,
+    "total_drafted_tokens": 5580,
+    "total_accepted_tokens": 663,
+    "total_canceled_tokens": 4917,
+    "mean_acceptance_rate": 0.1188,
+    "mean_p0_queue_wait_ms": 10.33,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 114756.84,
+    "by_family": {
+      "correction": {
+        "count": 12.0,
+        "ttfs_p50_ms": 61.94,
+        "ttfs_p95_ms": 92.48,
+        "acceptance_rate": 0.1229
+      },
+      "daily": {
+        "count": 26.0,
+        "ttfs_p50_ms": 172.47,
+        "ttfs_p95_ms": 423.11,
+        "acceptance_rate": 0.1659
+      },
+      "entity_tracking": {
+        "count": 18.0,
+        "ttfs_p50_ms": 312.34,
+        "ttfs_p95_ms": 435.52,
+        "acceptance_rate": 0.0447
+      }
+    }
+  },
+  {
+    "policy_name": "stability_skip",
+    "load_regime": "light",
+    "arrival_rate_rps": 0.5,
+    "seed": 1,
+    "num_turns": 56,
+    "warmup_turns": 8,
+    "ttfs_p50_ms": 187.35,
+    "ttfs_p95_ms": 439.32,
+    "ttfs_mean_ms": 216.66,
+    "ttft_p50_ms": 56.17,
+    "ttft_p95_ms": 73.73,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 50.0,
+    "goodput_turns_per_sec": 0.244,
+    "goodput_tokens_per_sec": 22.38,
+    "total_drafted_tokens": 5569,
+    "total_accepted_tokens": 659,
+    "total_canceled_tokens": 4910,
+    "mean_acceptance_rate": 0.1183,
+    "mean_p0_queue_wait_ms": 10.32,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 114757.39,
+    "by_family": {
+      "correction": {
+        "count": 12.0,
+        "ttfs_p50_ms": 58.37,
+        "ttfs_p95_ms": 87.3,
+        "acceptance_rate": 0.1218
+      },
+      "daily": {
+        "count": 26.0,
+        "ttfs_p50_ms": 187.35,
+        "ttfs_p95_ms": 428.92,
+        "acceptance_rate": 0.1659
+      },
+      "entity_tracking": {
+        "count": 18.0,
+        "ttfs_p50_ms": 333.87,
+        "ttfs_p95_ms": 481.66,
+        "acceptance_rate": 0.0437
+      }
+    }
+  },
+  {
+    "policy_name": "load_reuse_adaptive",
+    "load_regime": "light",
+    "arrival_rate_rps": 0.5,
+    "seed": 1,
+    "num_turns": 56,
+    "warmup_turns": 8,
+    "ttfs_p50_ms": 236.8,
+    "ttfs_p95_ms": 461.01,
+    "ttfs_mean_ms": 235.76,
+    "ttft_p50_ms": 53.45,
+    "ttft_p95_ms": 68.04,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 42.86,
+    "goodput_turns_per_sec": 0.209,
+    "goodput_tokens_per_sec": 22.38,
+    "total_drafted_tokens": 1596,
+    "total_accepted_tokens": 419,
+    "total_canceled_tokens": 1177,
+    "mean_acceptance_rate": 0.2625,
+    "mean_p0_queue_wait_ms": 6.02,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 114757.36,
+    "by_family": {
+      "correction": {
+        "count": 12.0,
+        "ttfs_p50_ms": 74.65,
+        "ttfs_p95_ms": 248.31,
+        "acceptance_rate": 0.3122
+      },
+      "daily": {
+        "count": 26.0,
+        "ttfs_p50_ms": 260.27,
+        "ttfs_p95_ms": 467.28,
+        "acceptance_rate": 0.3323
+      },
+      "entity_tracking": {
+        "count": 18.0,
+        "ttfs_p50_ms": 299.0,
+        "ttfs_p95_ms": 429.16,
+        "acceptance_rate": 0.138
+      }
+    }
+  },
+  {
+    "policy_name": "lease_backoff",
+    "load_regime": "light",
+    "arrival_rate_rps": 0.5,
+    "seed": 1,
+    "num_turns": 56,
+    "warmup_turns": 8,
+    "ttfs_p50_ms": 253.63,
+    "ttfs_p95_ms": 453.87,
+    "ttfs_mean_ms": 258.7,
+    "ttft_p50_ms": 52.52,
+    "ttft_p95_ms": 66.57,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 30.36,
+    "goodput_turns_per_sec": 0.148,
+    "goodput_tokens_per_sec": 22.35,
+    "total_drafted_tokens": 1003,
+    "total_accepted_tokens": 295,
+    "total_canceled_tokens": 708,
+    "mean_acceptance_rate": 0.2941,
+    "mean_p0_queue_wait_ms": 5.24,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 114882.37,
+    "by_family": {
+      "correction": {
+        "count": 12.0,
+        "ttfs_p50_ms": 166.08,
+        "ttfs_p95_ms": 320.14,
+        "acceptance_rate": 0.211
+      },
+      "daily": {
+        "count": 26.0,
+        "ttfs_p50_ms": 265.73,
+        "ttfs_p95_ms": 451.23,
+        "acceptance_rate": 0.4417
+      },
+      "entity_tracking": {
+        "count": 18.0,
+        "ttfs_p50_ms": 327.02,
+        "ttfs_p95_ms": 478.86,
+        "acceptance_rate": 0.15
+      }
+    }
+  },
+  {
+    "policy_name": "prob_probation",
+    "load_regime": "light",
+    "arrival_rate_rps": 0.5,
+    "seed": 1,
+    "num_turns": 56,
+    "warmup_turns": 8,
+    "ttfs_p50_ms": 278.82,
+    "ttfs_p95_ms": 452.02,
+    "ttfs_mean_ms": 274.3,
+    "ttft_p50_ms": 51.25,
+    "ttft_p95_ms": 65.66,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 30.36,
+    "goodput_turns_per_sec": 0.148,
+    "goodput_tokens_per_sec": 22.35,
+    "total_drafted_tokens": 786,
+    "total_accepted_tokens": 228,
+    "total_canceled_tokens": 558,
+    "mean_acceptance_rate": 0.2901,
+    "mean_p0_queue_wait_ms": 5.48,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 114891.98,
+    "by_family": {
+      "correction": {
+        "count": 12.0,
+        "ttfs_p50_ms": 172.03,
+        "ttfs_p95_ms": 348.86,
+        "acceptance_rate": 0.2933
+      },
+      "daily": {
+        "count": 26.0,
+        "ttfs_p50_ms": 276.96,
+        "ttfs_p95_ms": 452.94,
+        "acceptance_rate": 0.4316
+      },
+      "entity_tracking": {
+        "count": 18.0,
+        "ttfs_p50_ms": 338.19,
+        "ttfs_p95_ms": 421.28,
+        "acceptance_rate": 0.1368
+      }
+    }
+  },
+  {
+    "policy_name": "gdsf_utility",
+    "load_regime": "light",
+    "arrival_rate_rps": 0.5,
+    "seed": 1,
+    "num_turns": 56,
+    "warmup_turns": 8,
+    "ttfs_p50_ms": 260.24,
+    "ttfs_p95_ms": 456.51,
+    "ttfs_mean_ms": 271.44,
+    "ttft_p50_ms": 51.96,
+    "ttft_p95_ms": 66.22,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 26.79,
+    "goodput_turns_per_sec": 0.131,
+    "goodput_tokens_per_sec": 22.35,
+    "total_drafted_tokens": 953,
+    "total_accepted_tokens": 245,
+    "total_canceled_tokens": 708,
+    "mean_acceptance_rate": 0.2571,
+    "mean_p0_queue_wait_ms": 4.92,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 114899.97,
+    "by_family": {
+      "correction": {
+        "count": 12.0,
+        "ttfs_p50_ms": 190.49,
+        "ttfs_p95_ms": 336.47,
+        "acceptance_rate": 0.1157
+      },
+      "daily": {
+        "count": 26.0,
+        "ttfs_p50_ms": 262.87,
+        "ttfs_p95_ms": 453.86,
+        "acceptance_rate": 0.3963
+      },
+      "entity_tracking": {
+        "count": 18.0,
+        "ttfs_p50_ms": 331.33,
+        "ttfs_p95_ms": 464.31,
+        "acceptance_rate": 0.1584
+      }
+    }
+  },
+  {
+    "policy_name": "arc_shadow",
+    "load_regime": "light",
+    "arrival_rate_rps": 0.5,
+    "seed": 1,
+    "num_turns": 56,
+    "warmup_turns": 8,
+    "ttfs_p50_ms": 290.19,
+    "ttfs_p95_ms": 443.97,
+    "ttfs_mean_ms": 275.48,
+    "ttft_p50_ms": 51.29,
+    "ttft_p95_ms": 65.98,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 25.0,
+    "goodput_turns_per_sec": 0.122,
+    "goodput_tokens_per_sec": 22.35,
+    "total_drafted_tokens": 754,
+    "total_accepted_tokens": 213,
+    "total_canceled_tokens": 541,
+    "mean_acceptance_rate": 0.2825,
+    "mean_p0_queue_wait_ms": 4.31,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 114882.99,
+    "by_family": {
+      "correction": {
+        "count": 12.0,
+        "ttfs_p50_ms": 170.87,
+        "ttfs_p95_ms": 350.91,
+        "acceptance_rate": 0.2193
+      },
+      "daily": {
+        "count": 26.0,
+        "ttfs_p50_ms": 299.15,
+        "ttfs_p95_ms": 444.45,
+        "acceptance_rate": 0.3722
+      },
+      "entity_tracking": {
+        "count": 18.0,
+        "ttfs_p50_ms": 336.64,
+        "ttfs_p95_ms": 420.21,
+        "acceptance_rate": 0.1907
+      }
+    }
+  },
+  {
+    "policy_name": "no_draft",
+    "load_regime": "intermediate",
+    "arrival_rate_rps": 3.2,
+    "seed": 1,
+    "num_turns": 56,
+    "warmup_turns": 8,
+    "ttfs_p50_ms": 433.53,
+    "ttfs_p95_ms": 647.82,
+    "ttfs_mean_ms": 413.08,
+    "ttft_p50_ms": 58.73,
+    "ttft_p95_ms": 85.13,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 12.5,
+    "goodput_turns_per_sec": 0.282,
+    "goodput_tokens_per_sec": 103.33,
+    "total_drafted_tokens": 0,
+    "total_accepted_tokens": 0,
+    "total_canceled_tokens": 0,
+    "mean_acceptance_rate": 0.0,
+    "mean_p0_queue_wait_ms": 14.15,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 24851.93,
+    "by_family": {
+      "correction": {
+        "count": 13.0,
+        "ttfs_p50_ms": 323.15,
+        "ttfs_p95_ms": 524.89,
+        "acceptance_rate": 0.0
+      },
+      "daily": {
+        "count": 25.0,
+        "ttfs_p50_ms": 471.97,
+        "ttfs_p95_ms": 654.19,
+        "acceptance_rate": 0.0
+      },
+      "entity_tracking": {
+        "count": 18.0,
+        "ttfs_p50_ms": 425.48,
+        "ttfs_p95_ms": 575.4,
+        "acceptance_rate": 0.0
+      }
+    }
+  },
+  {
+    "policy_name": "fixed_interval",
+    "load_regime": "intermediate",
+    "arrival_rate_rps": 3.2,
+    "seed": 1,
+    "num_turns": 56,
+    "warmup_turns": 8,
+    "ttfs_p50_ms": 534.46,
+    "ttfs_p95_ms": 1074.65,
+    "ttfs_mean_ms": 557.05,
+    "ttft_p50_ms": 61.4,
+    "ttft_p95_ms": 100.41,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 16.07,
+    "goodput_turns_per_sec": 0.362,
+    "goodput_tokens_per_sec": 103.19,
+    "total_drafted_tokens": 1846,
+    "total_accepted_tokens": 294,
+    "total_canceled_tokens": 1552,
+    "mean_acceptance_rate": 0.1593,
+    "mean_p0_queue_wait_ms": 27.68,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 24886.44,
+    "by_family": {
+      "correction": {
+        "count": 13.0,
+        "ttfs_p50_ms": 273.46,
+        "ttfs_p95_ms": 903.07,
+        "acceptance_rate": 0.1743
+      },
+      "daily": {
+        "count": 25.0,
+        "ttfs_p50_ms": 455.21,
+        "ttfs_p95_ms": 1056.56,
+        "acceptance_rate": 0.2073
+      },
+      "entity_tracking": {
+        "count": 18.0,
+        "ttfs_p50_ms": 670.2,
+        "ttfs_p95_ms": 1082.45,
+        "acceptance_rate": 0.061
+      }
+    }
+  },
+  {
+    "policy_name": "stability_skip",
+    "load_regime": "intermediate",
+    "arrival_rate_rps": 3.2,
+    "seed": 1,
+    "num_turns": 56,
+    "warmup_turns": 8,
+    "ttfs_p50_ms": 505.41,
+    "ttfs_p95_ms": 1117.28,
+    "ttfs_mean_ms": 597.13,
+    "ttft_p50_ms": 56.8,
+    "ttft_p95_ms": 90.86,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 12.5,
+    "goodput_turns_per_sec": 0.281,
+    "goodput_tokens_per_sec": 103.19,
+    "total_drafted_tokens": 1716,
+    "total_accepted_tokens": 272,
+    "total_canceled_tokens": 1444,
+    "mean_acceptance_rate": 0.1585,
+    "mean_p0_queue_wait_ms": 23.42,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 24885.7,
+    "by_family": {
+      "correction": {
+        "count": 13.0,
+        "ttfs_p50_ms": 362.24,
+        "ttfs_p95_ms": 1036.86,
+        "acceptance_rate": 0.1741
+      },
+      "daily": {
+        "count": 25.0,
+        "ttfs_p50_ms": 474.22,
+        "ttfs_p95_ms": 1067.76,
+        "acceptance_rate": 0.2074
+      },
+      "entity_tracking": {
+        "count": 18.0,
+        "ttfs_p50_ms": 805.6,
+        "ttfs_p95_ms": 1165.32,
+        "acceptance_rate": 0.0589
+      }
+    }
+  },
+  {
+    "policy_name": "load_reuse_adaptive",
+    "load_regime": "intermediate",
+    "arrival_rate_rps": 3.2,
+    "seed": 1,
+    "num_turns": 56,
+    "warmup_turns": 8,
+    "ttfs_p50_ms": 404.04,
+    "ttfs_p95_ms": 639.06,
+    "ttfs_mean_ms": 398.3,
+    "ttft_p50_ms": 58.73,
+    "ttft_p95_ms": 84.62,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 10.71,
+    "goodput_turns_per_sec": 0.242,
+    "goodput_tokens_per_sec": 103.71,
+    "total_drafted_tokens": 155,
+    "total_accepted_tokens": 38,
+    "total_canceled_tokens": 117,
+    "mean_acceptance_rate": 0.2452,
+    "mean_p0_queue_wait_ms": 14.84,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 24760.59,
+    "by_family": {
+      "correction": {
+        "count": 13.0,
+        "ttfs_p50_ms": 318.67,
+        "ttfs_p95_ms": 433.37,
+        "acceptance_rate": 0.2593
+      },
+      "daily": {
+        "count": 25.0,
+        "ttfs_p50_ms": 450.75,
+        "ttfs_p95_ms": 650.21,
+        "acceptance_rate": 0.4762
+      },
+      "entity_tracking": {
+        "count": 18.0,
+        "ttfs_p50_ms": 431.44,
+        "ttfs_p95_ms": 564.67,
+        "acceptance_rate": 0.0678
+      }
+    }
+  },
+  {
+    "policy_name": "lease_backoff",
+    "load_regime": "intermediate",
+    "arrival_rate_rps": 3.2,
+    "seed": 1,
+    "num_turns": 56,
+    "warmup_turns": 8,
+    "ttfs_p50_ms": 406.78,
+    "ttfs_p95_ms": 637.43,
+    "ttfs_mean_ms": 397.78,
+    "ttft_p50_ms": 58.73,
+    "ttft_p95_ms": 105.91,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 8.93,
+    "goodput_turns_per_sec": 0.202,
+    "goodput_tokens_per_sec": 103.69,
+    "total_drafted_tokens": 167,
+    "total_accepted_tokens": 35,
+    "total_canceled_tokens": 132,
+    "mean_acceptance_rate": 0.2096,
+    "mean_p0_queue_wait_ms": 15.36,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 24766.0,
+    "by_family": {
+      "correction": {
+        "count": 13.0,
+        "ttfs_p50_ms": 299.09,
+        "ttfs_p95_ms": 490.72,
+        "acceptance_rate": 0.0
+      },
+      "daily": {
+        "count": 25.0,
+        "ttfs_p50_ms": 451.72,
+        "ttfs_p95_ms": 636.47,
+        "acceptance_rate": 0.4154
+      },
+      "entity_tracking": {
+        "count": 18.0,
+        "ttfs_p50_ms": 426.65,
+        "ttfs_p95_ms": 566.01,
+        "acceptance_rate": 0.1194
+      }
+    }
+  },
+  {
+    "policy_name": "prob_probation",
+    "load_regime": "intermediate",
+    "arrival_rate_rps": 3.2,
+    "seed": 1,
+    "num_turns": 56,
+    "warmup_turns": 8,
+    "ttfs_p50_ms": 389.9,
+    "ttfs_p95_ms": 631.09,
+    "ttfs_mean_ms": 390.92,
+    "ttft_p50_ms": 58.21,
+    "ttft_p95_ms": 90.84,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 8.93,
+    "goodput_turns_per_sec": 0.202,
+    "goodput_tokens_per_sec": 103.69,
+    "total_drafted_tokens": 170,
+    "total_accepted_tokens": 57,
+    "total_canceled_tokens": 113,
+    "mean_acceptance_rate": 0.3353,
+    "mean_p0_queue_wait_ms": 14.04,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 24765.61,
+    "by_family": {
+      "correction": {
+        "count": 13.0,
+        "ttfs_p50_ms": 295.1,
+        "ttfs_p95_ms": 489.39,
+        "acceptance_rate": 0.0
+      },
+      "daily": {
+        "count": 25.0,
+        "ttfs_p50_ms": 440.19,
+        "ttfs_p95_ms": 628.15,
+        "acceptance_rate": 0.5506
+      },
+      "entity_tracking": {
+        "count": 18.0,
+        "ttfs_p50_ms": 422.5,
+        "ttfs_p95_ms": 562.37,
+        "acceptance_rate": 0.1231
+      }
+    }
+  },
+  {
+    "policy_name": "gdsf_utility",
+    "load_regime": "intermediate",
+    "arrival_rate_rps": 3.2,
+    "seed": 1,
+    "num_turns": 56,
+    "warmup_turns": 8,
+    "ttfs_p50_ms": 391.42,
+    "ttfs_p95_ms": 621.1,
+    "ttfs_mean_ms": 388.41,
+    "ttft_p50_ms": 58.27,
+    "ttft_p95_ms": 90.06,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 8.93,
+    "goodput_turns_per_sec": 0.202,
+    "goodput_tokens_per_sec": 103.69,
+    "total_drafted_tokens": 200,
+    "total_accepted_tokens": 50,
+    "total_canceled_tokens": 150,
+    "mean_acceptance_rate": 0.25,
+    "mean_p0_queue_wait_ms": 13.8,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 24765.72,
+    "by_family": {
+      "correction": {
+        "count": 13.0,
+        "ttfs_p50_ms": 286.44,
+        "ttfs_p95_ms": 494.27,
+        "acceptance_rate": 0.0
+      },
+      "daily": {
+        "count": 25.0,
+        "ttfs_p50_ms": 440.9,
+        "ttfs_p95_ms": 617.73,
+        "acceptance_rate": 0.4242
+      },
+      "entity_tracking": {
+        "count": 18.0,
+        "ttfs_p50_ms": 423.19,
+        "ttfs_p95_ms": 565.07,
+        "acceptance_rate": 0.1111
+      }
+    }
+  },
+  {
+    "policy_name": "arc_shadow",
+    "load_regime": "intermediate",
+    "arrival_rate_rps": 3.2,
+    "seed": 1,
+    "num_turns": 56,
+    "warmup_turns": 8,
+    "ttfs_p50_ms": 395.76,
+    "ttfs_p95_ms": 624.47,
+    "ttfs_mean_ms": 389.66,
+    "ttft_p50_ms": 59.09,
+    "ttft_p95_ms": 90.47,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 10.71,
+    "goodput_turns_per_sec": 0.242,
+    "goodput_tokens_per_sec": 103.69,
+    "total_drafted_tokens": 156,
+    "total_accepted_tokens": 45,
+    "total_canceled_tokens": 111,
+    "mean_acceptance_rate": 0.2885,
+    "mean_p0_queue_wait_ms": 13.58,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 24766.86,
+    "by_family": {
+      "correction": {
+        "count": 13.0,
+        "ttfs_p50_ms": 287.31,
+        "ttfs_p95_ms": 503.63,
+        "acceptance_rate": 0.0
+      },
+      "daily": {
+        "count": 25.0,
+        "ttfs_p50_ms": 442.64,
+        "ttfs_p95_ms": 621.1,
+        "acceptance_rate": 0.6613
+      },
+      "entity_tracking": {
+        "count": 18.0,
+        "ttfs_p50_ms": 423.01,
+        "ttfs_p95_ms": 565.52,
+        "acceptance_rate": 0.0645
+      }
+    }
+  },
+  {
+    "policy_name": "no_draft",
+    "load_regime": "heavy",
+    "arrival_rate_rps": 8.4,
+    "seed": 1,
+    "num_turns": 56,
+    "warmup_turns": 8,
+    "ttfs_p50_ms": 485.53,
+    "ttfs_p95_ms": 1047.31,
+    "ttfs_mean_ms": 546.37,
+    "ttft_p50_ms": 68.84,
+    "ttft_p95_ms": 475.75,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 7.14,
+    "goodput_turns_per_sec": 0.258,
+    "goodput_tokens_per_sec": 165.48,
+    "total_drafted_tokens": 0,
+    "total_accepted_tokens": 0,
+    "total_canceled_tokens": 0,
+    "mean_acceptance_rate": 0.0,
+    "mean_p0_queue_wait_ms": 103.78,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 15518.7,
+    "by_family": {
+      "correction": {
+        "count": 15.0,
+        "ttfs_p50_ms": 333.9,
+        "ttfs_p95_ms": 773.28,
+        "acceptance_rate": 0.0
+      },
+      "daily": {
+        "count": 23.0,
+        "ttfs_p50_ms": 658.27,
+        "ttfs_p95_ms": 1181.21,
+        "acceptance_rate": 0.0
+      },
+      "entity_tracking": {
+        "count": 18.0,
+        "ttfs_p50_ms": 485.53,
+        "ttfs_p95_ms": 879.41,
+        "acceptance_rate": 0.0
+      }
+    }
+  },
+  {
+    "policy_name": "fixed_interval",
+    "load_regime": "heavy",
+    "arrival_rate_rps": 8.4,
+    "seed": 1,
+    "num_turns": 56,
+    "warmup_turns": 8,
+    "ttfs_p50_ms": 628.84,
+    "ttfs_p95_ms": 1362.97,
+    "ttfs_mean_ms": 700.83,
+    "ttft_p50_ms": 72.67,
+    "ttft_p95_ms": 512.03,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 5.36,
+    "goodput_turns_per_sec": 0.193,
+    "goodput_tokens_per_sec": 165.18,
+    "total_drafted_tokens": 793,
+    "total_accepted_tokens": 119,
+    "total_canceled_tokens": 674,
+    "mean_acceptance_rate": 0.1501,
+    "mean_p0_queue_wait_ms": 142.43,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 15546.57,
+    "by_family": {
+      "correction": {
+        "count": 15.0,
+        "ttfs_p50_ms": 432.71,
+        "ttfs_p95_ms": 712.28,
+        "acceptance_rate": 0.1297
+      },
+      "daily": {
+        "count": 23.0,
+        "ttfs_p50_ms": 720.01,
+        "ttfs_p95_ms": 1331.01,
+        "acceptance_rate": 0.2317
+      },
+      "entity_tracking": {
+        "count": 18.0,
+        "ttfs_p50_ms": 851.4,
+        "ttfs_p95_ms": 1553.21,
+        "acceptance_rate": 0.0432
+      }
+    }
+  },
+  {
+    "policy_name": "stability_skip",
+    "load_regime": "heavy",
+    "arrival_rate_rps": 8.4,
+    "seed": 1,
+    "num_turns": 56,
+    "warmup_turns": 8,
+    "ttfs_p50_ms": 759.27,
+    "ttfs_p95_ms": 1316.94,
+    "ttfs_mean_ms": 757.82,
+    "ttft_p50_ms": 101.06,
+    "ttft_p95_ms": 664.78,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 5.36,
+    "goodput_turns_per_sec": 0.193,
+    "goodput_tokens_per_sec": 165.19,
+    "total_drafted_tokens": 790,
+    "total_accepted_tokens": 103,
+    "total_canceled_tokens": 687,
+    "mean_acceptance_rate": 0.1304,
+    "mean_p0_queue_wait_ms": 195.99,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 15545.69,
+    "by_family": {
+      "correction": {
+        "count": 15.0,
+        "ttfs_p50_ms": 480.28,
+        "ttfs_p95_ms": 892.29,
+        "acceptance_rate": 0.1324
+      },
+      "daily": {
+        "count": 23.0,
+        "ttfs_p50_ms": 943.18,
+        "ttfs_p95_ms": 1496.39,
+        "acceptance_rate": 0.185
+      },
+      "entity_tracking": {
+        "count": 18.0,
+        "ttfs_p50_ms": 856.79,
+        "ttfs_p95_ms": 1185.11,
+        "acceptance_rate": 0.0402
+      }
+    }
+  },
+  {
+    "policy_name": "load_reuse_adaptive",
+    "load_regime": "heavy",
+    "arrival_rate_rps": 8.4,
+    "seed": 1,
+    "num_turns": 56,
+    "warmup_turns": 8,
+    "ttfs_p50_ms": 491.41,
+    "ttfs_p95_ms": 1015.45,
+    "ttfs_mean_ms": 546.11,
+    "ttft_p50_ms": 65.14,
+    "ttft_p95_ms": 505.08,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 7.14,
+    "goodput_turns_per_sec": 0.258,
+    "goodput_tokens_per_sec": 165.47,
+    "total_drafted_tokens": 36,
+    "total_accepted_tokens": 6,
+    "total_canceled_tokens": 30,
+    "mean_acceptance_rate": 0.1667,
+    "mean_p0_queue_wait_ms": 101.82,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 15519.1,
+    "by_family": {
+      "correction": {
+        "count": 15.0,
+        "ttfs_p50_ms": 353.2,
+        "ttfs_p95_ms": 781.49,
+        "acceptance_rate": 0.0
+      },
+      "daily": {
+        "count": 23.0,
+        "ttfs_p50_ms": 661.62,
+        "ttfs_p95_ms": 1068.11,
+        "acceptance_rate": 0.5
+      },
+      "entity_tracking": {
+        "count": 18.0,
+        "ttfs_p50_ms": 518.2,
+        "ttfs_p95_ms": 913.36,
+        "acceptance_rate": 0.0
+      }
+    }
+  },
+  {
+    "policy_name": "lease_backoff",
+    "load_regime": "heavy",
+    "arrival_rate_rps": 8.4,
+    "seed": 1,
+    "num_turns": 56,
+    "warmup_turns": 8,
+    "ttfs_p50_ms": 608.43,
+    "ttfs_p95_ms": 1202.26,
+    "ttfs_mean_ms": 632.23,
+    "ttft_p50_ms": 121.34,
+    "ttft_p95_ms": 533.14,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 10.71,
+    "goodput_turns_per_sec": 0.387,
+    "goodput_tokens_per_sec": 165.54,
+    "total_drafted_tokens": 66,
+    "total_accepted_tokens": 6,
+    "total_canceled_tokens": 60,
+    "mean_acceptance_rate": 0.0909,
+    "mean_p0_queue_wait_ms": 161.46,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 15512.92,
+    "by_family": {
+      "correction": {
+        "count": 15.0,
+        "ttfs_p50_ms": 361.38,
+        "ttfs_p95_ms": 781.26,
+        "acceptance_rate": 0.0
+      },
+      "daily": {
+        "count": 23.0,
+        "ttfs_p50_ms": 695.95,
+        "ttfs_p95_ms": 1235.71,
+        "acceptance_rate": 0.75
+      },
+      "entity_tracking": {
+        "count": 18.0,
+        "ttfs_p50_ms": 616.64,
+        "ttfs_p95_ms": 1168.87,
+        "acceptance_rate": 0.0
+      }
+    }
+  },
+  {
+    "policy_name": "prob_probation",
+    "load_regime": "heavy",
+    "arrival_rate_rps": 8.4,
+    "seed": 1,
+    "num_turns": 56,
+    "warmup_turns": 8,
+    "ttfs_p50_ms": 701.2,
+    "ttfs_p95_ms": 1505.28,
+    "ttfs_mean_ms": 745.37,
+    "ttft_p50_ms": 194.53,
+    "ttft_p95_ms": 866.05,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 8.93,
+    "goodput_turns_per_sec": 0.322,
+    "goodput_tokens_per_sec": 165.48,
+    "total_drafted_tokens": 48,
+    "total_accepted_tokens": 6,
+    "total_canceled_tokens": 42,
+    "mean_acceptance_rate": 0.125,
+    "mean_p0_queue_wait_ms": 293.14,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 15518.21,
+    "by_family": {
+      "correction": {
+        "count": 15.0,
+        "ttfs_p50_ms": 637.39,
+        "ttfs_p95_ms": 1288.5,
+        "acceptance_rate": 0.0
+      },
+      "daily": {
+        "count": 23.0,
+        "ttfs_p50_ms": 808.91,
+        "ttfs_p95_ms": 1611.43,
+        "acceptance_rate": 0.6
+      },
+      "entity_tracking": {
+        "count": 18.0,
+        "ttfs_p50_ms": 561.02,
+        "ttfs_p95_ms": 1278.28,
+        "acceptance_rate": 0.0
+      }
+    }
+  },
+  {
+    "policy_name": "gdsf_utility",
+    "load_regime": "heavy",
+    "arrival_rate_rps": 8.4,
+    "seed": 1,
+    "num_turns": 56,
+    "warmup_turns": 8,
+    "ttfs_p50_ms": 483.02,
+    "ttfs_p95_ms": 1015.22,
+    "ttfs_mean_ms": 540.4,
+    "ttft_p50_ms": 66.41,
+    "ttft_p95_ms": 478.02,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 7.14,
+    "goodput_turns_per_sec": 0.258,
+    "goodput_tokens_per_sec": 165.48,
+    "total_drafted_tokens": 76,
+    "total_accepted_tokens": 6,
+    "total_canceled_tokens": 70,
+    "mean_acceptance_rate": 0.0789,
+    "mean_p0_queue_wait_ms": 97.93,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 15518.07,
+    "by_family": {
+      "correction": {
+        "count": 15.0,
+        "ttfs_p50_ms": 356.31,
+        "ttfs_p95_ms": 781.86,
+        "acceptance_rate": 0.0
+      },
+      "daily": {
+        "count": 23.0,
+        "ttfs_p50_ms": 667.27,
+        "ttfs_p95_ms": 1059.2,
+        "acceptance_rate": 0.75
+      },
+      "entity_tracking": {
+        "count": 18.0,
+        "ttfs_p50_ms": 490.24,
+        "ttfs_p95_ms": 921.69,
+        "acceptance_rate": 0.0
+      }
+    }
+  },
+  {
+    "policy_name": "arc_shadow",
+    "load_regime": "heavy",
+    "arrival_rate_rps": 8.4,
+    "seed": 1,
+    "num_turns": 56,
+    "warmup_turns": 8,
+    "ttfs_p50_ms": 482.48,
+    "ttfs_p95_ms": 1171.8,
+    "ttfs_mean_ms": 564.12,
+    "ttft_p50_ms": 71.31,
+    "ttft_p95_ms": 518.28,
+    "slo_target_ms": 190.0,
+    "slo_attainment_pct": 7.14,
+    "goodput_turns_per_sec": 0.258,
+    "goodput_tokens_per_sec": 165.49,
+    "total_drafted_tokens": 33,
+    "total_accepted_tokens": 0,
+    "total_canceled_tokens": 33,
+    "mean_acceptance_rate": 0.0,
+    "mean_p0_queue_wait_ms": 98.43,
+    "timeout_count": 0,
+    "total_sim_duration_ms": 15517.76,
+    "by_family": {
+      "correction": {
+        "count": 15.0,
+        "ttfs_p50_ms": 326.54,
+        "ttfs_p95_ms": 776.36,
+        "acceptance_rate": 0.0
+      },
+      "daily": {
+        "count": 23.0,
+        "ttfs_p50_ms": 668.81,
+        "ttfs_p95_ms": 1267.33,
+        "acceptance_rate": 0.0
+      },
+      "entity_tracking": {
+        "count": 18.0,
+        "ttfs_p50_ms": 489.01,
+        "ttfs_p95_ms": 1009.25,
+        "acceptance_rate": 0.0
+      }
+    }
+  }
+]

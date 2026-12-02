@@ -1,0 +1,14 @@
+{
+  "source": "results/presentation_results/fdb_v2_all8_h100/turns_vllm_dev.jsonl",
+  "turn_rows": 1536,
+  "paired_comparisons": 1344,
+  "token_comparisons": 1344,
+  "text_only_comparisons": 0,
+  "output_mismatches": [],
+  "warmup_mismatches": [],
+  "accounting_errors": [],
+  "duplicate_turns": [],
+  "missing_pairs": [],
+  "artifact_consistent": true,
+  "greedy_reference_status": "not_checked"
+}

@@ -44,6 +44,18 @@ DEFAULT_POLICIES = [
     "reuse_only",
 ]
 
+CANONICAL_POLICY_ORDER = [
+    "no_draft",
+    "fixed_interval",
+    "stability_skip",
+    "reuse_only",
+    "load_reuse_adaptive",
+    "lease_backoff",
+    "prob_probation",
+    "gdsf_utility",
+    "arc_shadow",
+]
+
 
 def _capture_command(command: List[str]) -> str:
     try:
@@ -109,7 +121,7 @@ def _format_table(summaries: Sequence[RunSummary]) -> str:
             key for key in grouped.keys() if key[0] == load_regime
         ]
         # Preserve canonical policy order when present
-        order_map = {name: i for i, name in enumerate(DEFAULT_POLICIES)}
+        order_map = {name: i for i, name in enumerate(CANONICAL_POLICY_ORDER)}
         policies_in_load.sort(key=lambda k: order_map.get(k[1], 999))
         for key in policies_in_load:
             runs = grouped[key]
@@ -137,9 +149,15 @@ def main() -> None:
     parser.add_argument("--model_revision", default=None, help="Pin a model/tokenizer checkpoint revision")
     parser.add_argument("--dtype", default="bfloat16")
     parser.add_argument("--data_dir", default=str(PROJECT_ROOT / "data" / "fdb_v2_sample"))
-    parser.add_argument("--split", choices=["dev", "held_out"], default="dev")
+    parser.add_argument("--split", choices=["dev", "held_out", "all"], default="dev")
     parser.add_argument("--policies", default=",".join(DEFAULT_POLICIES))
     parser.add_argument("--loads", default="light,intermediate,heavy")
+    parser.add_argument(
+        "--load_scale",
+        type=float,
+        default=1.0,
+        help="Multiplier applied to DEFAULT_LOAD_RATES_RPS for multi-user loads (e.g. 2.0 for H100).",
+    )
     parser.add_argument("--seeds", default="1,2,3")
     parser.add_argument("--target_turns", type=int, default=48)
     parser.add_argument("--warmup_turns", type=int, default=6)
@@ -165,6 +183,8 @@ def main() -> None:
         parser.error("target_turns must exceed warmup_turns >= 0")
     if args.max_batch_size < 1 or args.max_new_tokens < 1:
         parser.error("max_batch_size and max_new_tokens must be positive")
+    if args.load_scale <= 0:
+        parser.error("load_scale must be positive")
     policies = _parse_csv(args.policies)
     loads = _parse_csv(args.loads)
     seeds = [int(s) for s in _parse_csv(args.seeds)]
@@ -179,8 +199,11 @@ def main() -> None:
     data_dir = Path(args.data_dir)
     trace_file = data_dir / f"{args.split}.jsonl"
     if not trace_file.exists():
-        print(f"Generating sample FDB-v2 traces under {data_dir} ...")
-        build_sample_fdb_v2_dataset(data_dir, seed=42)
+        if args.split in ("dev", "held_out") and data_dir.resolve() == (PROJECT_ROOT / "data" / "fdb_v2_sample").resolve():
+            print(f"Generating sample FDB-v2 traces under {data_dir} ...")
+            build_sample_fdb_v2_dataset(data_dir, seed=42)
+        else:
+            parser.error(f"Trace file does not exist: {trace_file}")
 
     traces = load_traces(trace_file)
     if not traces:
@@ -198,6 +221,11 @@ def main() -> None:
     if manifest_path.exists() or turns_path.exists() or summary_path.exists() or timeline_path.exists() or validation_path.exists():
         parser.error("Output artifacts already exist; choose a fresh output_dir to preserve run provenance")
     manifest = _manifest(args, trace_file)
+    manifest["load_scale"] = args.load_scale
+    manifest["effective_load_rates_rps"] = {
+        load_name: (0.0 if load_name == "single_user" else round(DEFAULT_LOAD_RATES_RPS[load_name] * args.load_scale, 6))
+        for load_name in loads
+    }
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
 
     if args.mode == "mock":
@@ -232,7 +260,7 @@ def main() -> None:
     for load_name in loads:
         if load_name != "single_user" and load_name not in DEFAULT_LOAD_RATES_RPS:
             raise ValueError(f"Unknown load regime {load_name!r}")
-        rps = 0.0 if load_name == "single_user" else DEFAULT_LOAD_RATES_RPS[load_name]
+        rps = 0.0 if load_name == "single_user" else DEFAULT_LOAD_RATES_RPS[load_name] * args.load_scale
         for seed in seeds:
             if load_name == "single_user":
                 schedule = generate_single_user_schedule(

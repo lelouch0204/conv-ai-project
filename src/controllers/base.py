@@ -129,6 +129,33 @@ class DraftDecision:
     draft_budget_tokens: int
     discard_existing_draft: bool = False
     reason: str = ""
+    keep_active_decoding: bool = False
+
+
+@dataclass
+class QueuedDraftInfo:
+    """Lightweight metadata describing a queued P1 draft awaiting prefill/verify."""
+
+    conversation_id: str
+    turn_id: int
+    partial_version: int
+    partial_text: str
+    enqueued_ms: float
+    prior_draft_len: int
+    remaining_budget: int
+
+
+@dataclass
+class ActiveDraftInfo:
+    """Lightweight metadata describing an active P1 draft in continuous batching."""
+
+    conversation_id: str
+    turn_id: int
+    partial_version: int
+    partial_text: str
+    generated_len: int
+    remaining_budget: int
+    tier: str = "probation"
 
 
 @dataclass
@@ -147,9 +174,14 @@ class ConversationState:
     last_partial_ms: float = 0.0
     active_draft_tokens: List[Any] = field(default_factory=list)
     active_draft_version: int = -1
+    active_draft_partial_text: str = ""
     accepted_draft_ema: float = 12.0
     total_drafted_turns: int = 0
     last_draft_trigger_ms: float = -1e9
+    turn_refresh_count: int = 0
+    last_draft_word_count: int = 0
+    draft_tier: str = "probation"
+    probation_hits: int = 0
 
     def start_new_turn(
         self,
@@ -169,7 +201,12 @@ class ConversationState:
         self.last_partial_ms = utterance_start_ms
         self.active_draft_tokens = []
         self.active_draft_version = -1
+        self.active_draft_partial_text = ""
         self.last_draft_trigger_ms = -1e9
+        self.turn_refresh_count = 0
+        self.last_draft_word_count = 0
+        self.draft_tier = "probation"
+        self.probation_hits = 0
 
     def update_partial(
         self,
@@ -203,6 +240,8 @@ class ServerState:
     current_batch_size: int
     max_batch_size: int
     recent_step_ms: float = 0.0
+    ema_decode_step_ms: float = 0.0
+    ema_p1_write_ms: float = 0.0
 
 
 class BaseController:
@@ -213,6 +252,41 @@ class BaseController:
     def allow_background_work(self, server_state: ServerState) -> bool:
         """Whether queued/active drafts may consume this scheduling step."""
         return True
+
+    def allow_p1_prefill(self, server_state: ServerState) -> bool:
+        """Whether a queued blocking P1 prefill/verify step may start."""
+        return self.allow_background_work(server_state)
+
+    def allow_p1_decode(self, server_state: ServerState) -> bool:
+        """Whether already-prefilled active P1 drafts may piggyback decode steps."""
+        return self.allow_background_work(server_state)
+
+    def should_drop_queued_p1(
+        self,
+        conv_state: Optional[ConversationState],
+        queued: QueuedDraftInfo,
+        server_state: ServerState,
+    ) -> bool:
+        """Optional hook to drop stale or low-value queued P1 writes before execution."""
+        return False
+
+    def select_p1_prefill_index(
+        self,
+        candidates: Sequence[QueuedDraftInfo],
+        conv_states: Dict[str, ConversationState],
+        server_state: ServerState,
+    ) -> int:
+        """Select which queued P1 draft to execute next (default FIFO index 0)."""
+        return 0
+
+    def select_p1_eviction_index(
+        self,
+        candidates: Sequence[ActiveDraftInfo],
+        conv_states: Dict[str, ConversationState],
+        server_state: ServerState,
+    ) -> int:
+        """Select which active P1 draft to evict for P0 capacity (default LIFO)."""
+        return max(0, len(candidates) - 1)
 
     def is_revised(self, conv_state: ConversationState) -> bool:
         """Default naive revision check; override for custom/learned detectors."""
@@ -233,13 +307,46 @@ class BaseController:
         """Return whether to start/refresh an optional draft and with what token budget."""
         raise NotImplementedError
 
+    def on_p1_write_complete(
+        self,
+        conv_state: ConversationState,
+        is_verify: bool,
+        step_ms: float,
+        accepted_count: int,
+        prior_count: int,
+        emitted_count: int,
+        server_state: ServerState,
+    ) -> None:
+        """Optional hook called immediately after a P1 prefill/verify step executes."""
+        return None
+
+    def on_p1_evicted(
+        self,
+        conv_state: ConversationState,
+        active: ActiveDraftInfo,
+        server_state: ServerState,
+    ) -> None:
+        """Optional hook called when an active P1 draft is evicted for P0 batch capacity."""
+        return None
+
     def on_turn_verified(
         self,
         conv_state: ConversationState,
         accepted_tokens: int,
         drafted_tokens: int,
     ) -> None:
-        """Optional hook called after P0 verification completes."""
+        """Optional hook called after P0 verification completes when drafted_tokens > 0."""
+        return None
+
+    def on_turn_completed(
+        self,
+        conv_state: ConversationState,
+        accepted_tokens: int,
+        drafted_tokens: int,
+        queue_wait_ms: float,
+        final_text: str,
+    ) -> None:
+        """Optional hook called when any P0 turn finishes, including zero-draft turns."""
         return None
 
     def should_verify_draft(self, conv_state, final_text):

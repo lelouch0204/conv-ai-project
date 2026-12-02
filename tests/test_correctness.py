@@ -18,9 +18,14 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.controllers import (
+    ARCShadowCongestionController,
     ConversationState,
     FixedIntervalController,
+    GDSFUtilitySchedulerController,
+    LeaseBackoffGateController,
     LoadReuseAdaptiveController,
+    ProbabilisticProbationController,
+    QueuedDraftInfo,
     ReuseOnlyController,
     make_controller,
 )
@@ -534,6 +539,178 @@ class TestCorrectness(unittest.TestCase):
             self.assertGreaterEqual(len(categories_seen), 2)
             audit = audit_turn_rows(rows)
             self.assertTrue(audit["artifact_consistent"], audit)
+
+    def test_all_new_cache_and_semantic_policies_preserve_equivalence_and_conservation(self):
+        traces = load_traces(ROOT / "data/fdb_v2_sample/dev.jsonl")
+        engine = CalibratedMockEngine()
+        harness = ReplayHarness(engine, warmup_turns=3)
+        policies = (
+            "no_draft",
+            "stability_skip",
+            "lease_backoff",
+            "prob_probation",
+            "gdsf_utility",
+            "arc_shadow",
+        )
+        rows = []
+        ref_cache = {}
+        for load_name, rps in (("light", 0.25), ("intermediate", 1.6), ("heavy", 4.2)):
+            schedule = generate_workload_schedule(traces, rps, seed=1, target_turns=18)
+            for ev in schedule:
+                ref_cache[(ev.stream_conversation_id, ev.trace.turn_id)] = engine.generate_greedy_reference(
+                    ev.trace.history, ev.trace.final.text
+                )
+            for pol in policies:
+                metrics, summary = harness.run(schedule, make_controller(pol), load_name, rps, 1)
+                self.assertEqual(summary.num_turns, 15)
+                for m in metrics:
+                    self.assertEqual(
+                        m.response_tokens,
+                        ref_cache[(m.conversation_id, m.turn_id)],
+                        f"Greedy mismatch for {pol} on {load_name} turn {m.conversation_id}:t{m.turn_id}",
+                    )
+                rows.extend(m.to_dict() for m in metrics)
+        audit = audit_turn_rows(rows)
+        self.assertTrue(audit["artifact_consistent"], audit)
+
+    def test_decoupled_p1_prefill_and_decode_piggybacking(self):
+        ctrl = LeaseBackoffGateController()
+        gateway = PriorityGateway(CalibratedMockEngine(), ctrl, max_batch_size=8, record_trace=True)
+        gateway.on_partial_arrive("bg", 0, [], "Book a flight to Boston tomorrow", 0.0, 100.0)
+        dt, _ = gateway.step(100.0)  # runs p1_prefill
+        now = 100.0 + dt
+        self.assertEqual(len(gateway.p1_decoding), 1)
+        before_bg = list(gateway.p1_decoding[0].seq_state.generated_tokens)
+
+        # Foreground arrival puts P0 into active decoding after p0_prefill
+        gateway.on_final_arrive("fg", 0, [], "Explain distributed caching strategies", 0.0, now)
+        dt, _ = gateway.step(now)  # runs p0_prefill
+        now += dt
+        self.assertEqual(len(gateway.p0_decoding), 1)
+
+        server = gateway.get_server_state(now)
+        self.assertFalse(ctrl.allow_p1_prefill(server))
+        self.assertTrue(ctrl.allow_p1_decode(server))
+
+        # A second background partial arriving during P0 active must not cancel in-flight P1 decode
+        gateway.on_partial_arrive(
+            "bg", 0, [], "Book a flight to Boston tomorrow morning", 0.0, now
+        )
+        self.assertEqual(len(gateway.p1_decoding), 1)
+        self.assertEqual(len(gateway.p1_waiting_prefill), 0)
+
+        dt, _ = gateway.step(now)  # runs decode step with both P0 + P1 active
+        self.assertEqual(gateway.step_trace[-1].kind, "decode")
+        self.assertEqual(gateway.step_trace[-1].p0_active, 1)
+        self.assertEqual(gateway.step_trace[-1].p1_active, 1)
+        self.assertGreater(len(gateway.conversations["bg"].active_draft_tokens), len(before_bg))
+
+    def test_cache_policy_mechanisms(self):
+        # 1. lease_backoff issues fewer p1_verify steps than fixed_interval on long 12-partial turn
+        long_partials = [
+            f"Explain how distributed cache eviction works step {i} and describe latency effects"
+            for i in range(1, 13)
+        ]
+
+        def _count_p1_writes(ctrl):
+            gw = PriorityGateway(CalibratedMockEngine(), ctrl, record_trace=True)
+            t = 0.0
+            for idx, txt in enumerate(long_partials):
+                arrive_t = idx * 600.0
+                while gw.has_work() and t < arrive_t:
+                    dt, _ = gw.step(t)
+                    if dt <= 0:
+                        break
+                    t += dt
+                t = max(t, arrive_t)
+                gw.on_partial_arrive("c_long", 0, [], txt, 0.0, t)
+            gw.on_final_arrive("c_long", 0, [], long_partials[-1] + ".", 0.0, 12 * 600.0)
+            t = max(t, 12 * 600.0)
+            while gw.has_work():
+                dt, _ = gw.step(t)
+                t += max(0.1, dt)
+            return sum(1 for s in gw.step_trace if s.kind in ("p1_prefill", "p1_verify"))
+
+        self.assertLess(
+            _count_p1_writes(LeaseBackoffGateController()),
+            _count_p1_writes(FixedIntervalController()),
+        )
+
+        # 2. prob_probation promotes on >=50% partial verify survival and evicts probation first
+        pp = ProbabilisticProbationController()
+        gw = PriorityGateway(CalibratedMockEngine(), pp, max_batch_size=3)
+        gw.on_partial_arrive("c1", 0, [], "Book a flight to Boston", 0.0, 0.0)
+        conv1 = gw.conversations["c1"]
+        conv1.draft_tier = "probation"
+        pp.on_p1_write_complete(conv1, True, 80.0, accepted_count=4, prior_count=6, emitted_count=1, server_state=gw.get_server_state(80.0))
+        self.assertEqual(conv1.draft_tier, "protected")
+        from src.controllers import ActiveDraftInfo
+        cands = [
+            ActiveDraftInfo("c1", 0, 1, "text1", generated_len=8, remaining_budget=4, tier="protected"),
+            ActiveDraftInfo("c2", 0, 1, "text2", generated_len=5, remaining_budget=2, tier="probation"),
+        ]
+        conv2 = ConversationState("c2")
+        self.assertEqual(pp.select_p1_eviction_index(cands, {"c1": conv1, "c2": conv2}, gw.get_server_state(100.0)), 1)
+
+        # 3. gdsf_utility purges stale queued writes and advances l_clock on eviction
+        gdsf = GDSFUtilitySchedulerController(max_queue_age_ms=300.0)
+        sstate = gw.get_server_state(1000.0)
+        q_old = QueuedDraftInfo("c1", 0, 1, "Book a flight", enqueued_ms=500.0, prior_draft_len=0, remaining_budget=8)
+        self.assertTrue(gdsf.should_drop_queued_p1(conv1, q_old, sstate))
+        ev_idx = gdsf.select_p1_eviction_index(cands, {"c1": conv1, "c2": conv2}, sstate)
+        self.assertIn(ev_idx, (0, 1))
+        gdsf.on_p1_evicted(conv1, cands[0], sstate)
+        self.assertGreater(gdsf.l_clock, 0.0)
+
+        # 4. arc_shadow tracks shadow hits and reduces p_admit only when P1 writes recently ran
+        arc = ARCShadowCongestionController(w_target_ms=15.0, initial_p_admit=0.8)
+        conv_arc = ConversationState("arc_c")
+        conv_arc.turn_id = 0
+        conv_arc.update_partial("Book a flight to Boston", 100.0)
+        p_before = arc.p_admit
+        # Pure P0-to-P0 wait (no recent P1 writes) should not decrease p_admit
+        arc.on_turn_completed(conv_arc, 0, 0, queue_wait_ms=45.0, final_text="Book a flight to Boston tomorrow.")
+        self.assertGreaterEqual(arc.p_admit, p_before)
+        # Wait after a recent P1 write triggers causal multiplicative backoff & records shadow hit
+        arc._record_ghost(conv_arc)
+        arc.on_p1_write_complete(conv_arc, False, 80.0, 0, 0, 1, gw.get_server_state(180.0))
+        p_before = arc.p_admit
+        arc.on_turn_completed(conv_arc, 0, 0, queue_wait_ms=45.0, final_text="Book a flight to Boston tomorrow.")
+        self.assertLess(arc.p_admit, p_before)
+        self.assertGreater(arc.ema_shadow_hit, 0.5)
+
+    def test_load_scale_scales_arrival_rates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cmd = [
+                sys.executable,
+                str(ROOT / "scripts/run_experiment.py"),
+                "--mode",
+                "mock",
+                "--loads",
+                "light,heavy",
+                "--load_scale",
+                "2.0",
+                "--policies",
+                "no_draft",
+                "--seeds",
+                "1",
+                "--target_turns",
+                "6",
+                "--warmup_turns",
+                "1",
+                "--output_dir",
+                tmp,
+                "--no_timeline",
+            ]
+            result = subprocess.run(cmd, capture_output=True, text=True, env=os.environ.copy())
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            summaries = json.loads((Path(tmp) / "summaries_mock_dev.json").read_text())
+            by_load = {s["load_regime"]: s for s in summaries}
+            self.assertAlmostEqual(by_load["light"]["arrival_rate_rps"], 0.5)
+            self.assertAlmostEqual(by_load["heavy"]["arrival_rate_rps"], 8.4)
+            manifest = json.loads((Path(tmp) / "manifest_mock_dev.json").read_text())
+            self.assertAlmostEqual(manifest["load_scale"], 2.0)
+            self.assertEqual(manifest["effective_load_rates_rps"], {"light": 0.5, "heavy": 8.4})
 
 
 if __name__ == "__main__":
