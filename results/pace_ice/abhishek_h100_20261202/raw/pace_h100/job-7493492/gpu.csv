@@ -1,0 +1,2 @@
+name, uuid, memory.total [MiB], driver_version
+NVIDIA H100 80GB HBM3, GPU-b14b7dac-b5f3-bd3f-bccf-12493c331586, 81559 MiB, 615.71.09

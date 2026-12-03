@@ -1,0 +1,13 @@
+JobID|State|Elapsed|ElapsedRaw|ExitCode|AllocTRES|NodeList
+7493489|COMPLETED|00:28:42|1722|0:0|billing=8,cpu=8,gres/gpu:h100=1,gres/gpu=1,mem=32G,node=1|atl1-1-03-011-28-0
+7493489.batch|COMPLETED|00:28:42|1722|0:0|cpu=8,gres/gpu:h100=1,gres/gpu=1,mem=32G,node=1|atl1-1-03-011-28-0
+7493489.extern|COMPLETED|00:28:42|1722|0:0|billing=8,cpu=8,gres/gpu:h100=1,gres/gpu=1,mem=32G,node=1|atl1-1-03-011-28-0
+7493490|COMPLETED|00:24:14|1454|0:0|billing=8,cpu=8,gres/gpu:h100=1,gres/gpu=1,mem=32G,node=1|atl1-1-03-010-10-0
+7493490.batch|COMPLETED|00:24:14|1454|0:0|cpu=8,gres/gpu:h100=1,gres/gpu=1,mem=32G,node=1|atl1-1-03-010-10-0
+7493490.extern|COMPLETED|00:24:14|1454|0:0|billing=8,cpu=8,gres/gpu:h100=1,gres/gpu=1,mem=32G,node=1|atl1-1-03-010-10-0
+7493491|COMPLETED|00:20:33|1233|0:0|billing=8,cpu=8,gres/gpu:h100=1,gres/gpu=1,mem=32G,node=1|atl1-1-03-010-25-0
+7493491.batch|COMPLETED|00:20:33|1233|0:0|cpu=8,gres/gpu:h100=1,gres/gpu=1,mem=32G,node=1|atl1-1-03-010-25-0
+7493491.extern|COMPLETED|00:20:33|1233|0:0|billing=8,cpu=8,gres/gpu:h100=1,gres/gpu=1,mem=32G,node=1|atl1-1-03-010-25-0
+7493492|COMPLETED|00:17:07|1027|0:0|billing=8,cpu=8,gres/gpu:h100=1,gres/gpu=1,mem=32G,node=1|atl1-1-03-011-3-0
+7493492.batch|COMPLETED|00:17:07|1027|0:0|cpu=8,gres/gpu:h100=1,gres/gpu=1,mem=32G,node=1|atl1-1-03-011-3-0
+7493492.extern|COMPLETED|00:17:08|1028|0:0|billing=8,cpu=8,gres/gpu:h100=1,gres/gpu=1,mem=32G,node=1|atl1-1-03-011-3-0
