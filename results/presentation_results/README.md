@@ -5,7 +5,8 @@ All runs in this directory were executed on **NVIDIA H100 80GB HBM3** (`bfloat16
 ## 1. Consolidated Directories
 - `fdb_v2_all8_h100/`: Merged 8-policy comparison on `data/fdb_v2_sample/dev.jsonl` (`64` turns, `8` warmup, `seed=1`, `0/1344` mismatches) + interactive replay `replay_vllm_dev.html`.
 - `lmsys100_all8_h100/`: Merged 8-policy comparison on `data/lmsys/all.jsonl` (`100` turns, `0` warmup, `seed=1`, `0/2100` mismatches) + interactive replay `replay_vllm_all.html`.
-- `fdb_v2_semantic_h100/`, `fdb_v2_cache_policies_h100/`, `lmsys100_semantic_h100/`, `lmsys100_cache_policies_h100/`: Original validated H100 split runs.
+- `mtbench_all8_h100/`: Merged 8-policy comparison on `data/mt_bench/dev.jsonl` (`80` turns, `8` warmup, `seed=1`, `0/1680` mismatches) + interactive replay `replay_vllm_dev.html`.
+- `fdb_v2_{semantic,cache_policies}_h100/`, `lmsys100_{semantic,cache_policies}_h100/`, `mtbench_{semantic,cache_policies}_h100/`: Original validated H100 split runs.
 
 ---
 
