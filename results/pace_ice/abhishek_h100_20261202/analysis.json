@@ -1,0 +1,1611 @@
+{
+  "percentile_method": "nearest index round(q*(n-1)); median uses statistics.median",
+  "correctness_reference": "paired wait response; no independent greedy-reference run",
+  "loads": [
+    {
+      "rate_conversations_per_minute": 1.0,
+      "offered_turns_per_second": 0.05,
+      "job_id": "7493489",
+      "file": "multi-NVIDIA_H100_80GB_HBM3-poisson-r1-s0-prio-20261202-191852-7493489.jsonl",
+      "sha256": "93825b374f367e3f96595d2a57951949fce16cd626e4aa0e7baa068424b46281",
+      "config": {
+        "type": "config",
+        "output": "PredGen/multi-NVIDIA_H100_80GB_HBM3-poisson-r1-s0-prio-20261202-191852-7493489.jsonl",
+        "model": "/storage/ice1/0/4/lheck6/CS6604_ECE6256/hf_cache/hub/models--Qwen--Qwen2.5-7B-Instruct/snapshots/a09a35458c702b33eeacc393d103063234e8bc28",
+        "revision": null,
+        "dtype": "float16",
+        "users": "1,2,4,8",
+        "arms": "wait,priochange,changegated0.25,oracle",
+        "limit": null,
+        "max_input_seconds": 60.0,
+        "max_new_tokens": 256,
+        "gap_seconds": 8.0,
+        "stagger_seconds": 10.0,
+        "seed": 0,
+        "arrival": "poisson",
+        "rates": "1",
+        "turns_per_conversation": 3,
+        "stability_labels": "/storage/ice1/2/8/vmohanty7/conv-ai-abhishek-h100-20261202/PredGen/stability_labels.json",
+        "save_steps": true,
+        "priority_engine": true,
+        "max_num_batched_tokens": null,
+        "gate_ms": null,
+        "gate_resume_ms": null,
+        "gate_ratio": 1.19,
+        "gate_resume_ratio": 1.08,
+        "gate_window_s": 0.5,
+        "gate_eps": 0.25,
+        "prompt_count": 96,
+        "settings": {
+          "chars_per_minute": 600,
+          "start_seconds": 5,
+          "initial_tokens": 30,
+          "update_tokens": 10,
+          "max_new_tokens": 256,
+          "gate_ms": 35.0,
+          "gate_resume_ms": 32.0,
+          "gate_window_s": 0.5,
+          "gate_eps": 0.25,
+          "gate_seed": 0
+        },
+        "vllm_version": "0.34.0"
+      },
+      "calibration": {
+        "type": "calibration",
+        "one_user_step_ms": 5.859813012648374,
+        "gate_ms": 6.973177485051565,
+        "gate_resume_ms": 6.328598053660244
+      },
+      "turns_per_arm": 96,
+      "common_sentence_matched_turns": 88,
+      "common_excluded_keys": [
+        "c10-p31",
+        "c18-p55",
+        "c2-p8",
+        "c21-p65",
+        "c24-p72",
+        "c24-p73",
+        "c26-p78",
+        "c4-p14"
+      ],
+      "arms": [
+        {
+          "arm": "wait",
+          "reported_ttfs_ms": {
+            "mean": 116.52756558146596,
+            "median": 102.20266698615887,
+            "p90": 233.05451893384088,
+            "p95": 257.5545909505763,
+            "p99": 290.30721292269845
+          },
+          "common_ttfs_ms": {
+            "mean": 115.75587583657031,
+            "median": 100.10140093865516,
+            "p90": 233.05451893384088,
+            "p95": 257.5545909505763,
+            "p99": 290.30721292269845
+          },
+          "missing_sentence": 7,
+          "missing_sentence_keys": [
+            "c10-p31",
+            "c18-p55",
+            "c2-p8",
+            "c21-p65",
+            "c24-p73",
+            "c26-p78",
+            "c4-p14"
+          ],
+          "drafted_tokens": 0,
+          "final_candidate_tokens": 0,
+          "final_accepted_tokens": 0,
+          "foreground_output_tokens": 13368,
+          "gate_skips": 0,
+          "verifies_skipped": 0,
+          "mode_counts": {
+            "wait": 96
+          },
+          "mean_final_poll_ms": 0.05930337935803701,
+          "mean_completion_ms": 834.6300016744412,
+          "wall_seconds": 80.11841204200755,
+          "virtual_makespan_s": 2421.370708883077,
+          "load_gate_busy_fraction": 0.07101870482152173,
+          "engine_steps": 13419,
+          "step_ms": {
+            "mean": 5.894583446653309,
+            "p50": 5.858585995156318,
+            "p99": 5.951099999947473,
+            "max": 13.439889997243881
+          },
+          "tick_ms": {
+            "mean": 5.966112714752747,
+            "p50": 5.927905993303284,
+            "p99": 6.021898007020354,
+            "max": 14.43725501303561
+          },
+          "ticks_over_150ms": 0
+        },
+        {
+          "arm": "priochange",
+          "reported_ttfs_ms": {
+            "mean": 87.72076633244876,
+            "median": 61.32152197938012,
+            "p90": 197.3907631084444,
+            "p95": 227.23046403666558,
+            "p99": 287.4694470840034
+          },
+          "common_ttfs_ms": {
+            "mean": 87.35723975758972,
+            "median": 60.077285457794005,
+            "p90": 197.3907631084444,
+            "p95": 227.23046403666558,
+            "p99": 287.4694470840034
+          },
+          "missing_sentence": 7,
+          "missing_sentence_keys": [
+            "c10-p31",
+            "c18-p55",
+            "c2-p8",
+            "c21-p65",
+            "c24-p73",
+            "c26-p78",
+            "c4-p14"
+          ],
+          "drafted_tokens": 61828,
+          "final_candidate_tokens": 5570,
+          "final_accepted_tokens": 834,
+          "foreground_output_tokens": 13296,
+          "gate_skips": 0,
+          "verifies_skipped": 5255,
+          "mode_counts": {
+            "interrupt": 96
+          },
+          "mean_final_poll_ms": 1.8010492210687918,
+          "mean_completion_ms": 780.8452040139101,
+          "wall_seconds": 448.21955832699314,
+          "virtual_makespan_s": 2421.371011161048,
+          "load_gate_busy_fraction": 0.10222457627118645,
+          "engine_steps": 71744,
+          "step_ms": {
+            "mean": 6.0849628050762785,
+            "p50": 5.752900993684307,
+            "p99": 12.918880995130166,
+            "max": 299.8928250162862
+          },
+          "tick_ms": {
+            "mean": 6.2362683918939705,
+            "p50": 5.841132020577788,
+            "p99": 13.83350501419045,
+            "max": 301.2493930000346
+          },
+          "ticks_over_150ms": 1,
+          "full_response_mismatches": 12,
+          "full_mismatch_keys": [
+            "c1-p4",
+            "c13-p39",
+            "c18-p54",
+            "c2-p7",
+            "c21-p65",
+            "c23-p69",
+            "c24-p72",
+            "c28-p84",
+            "c29-p87",
+            "c3-p11",
+            "c7-p23",
+            "c8-p26"
+          ],
+          "first_sentence_mismatches": 1,
+          "sentence_mismatch_examples": [
+            {
+              "key": "c24-p72",
+              "wait_text": "Eating only chicken and not consuming red meat can be a part of a healthy diet, but it's important to consider a few factors:\n\n1.",
+              "policy_text": "Eating only chicken and not consuming red meat can be a part of a healthy diet, but it's important to consider the nutritional balance."
+            }
+          ],
+          "matched_pairs": 88,
+          "paired_common_saved_ms": {
+            "mean": 28.398636078980584,
+            "median": 0.5895245412830263,
+            "p90": 108.50713893887587,
+            "p95": 173.35625033592805,
+            "p99": 210.2761365531478
+          },
+          "paired_common_mean_reduction_pct": 24.533213431925596,
+          "paired_common_wins_ties_losses_5ms": [
+            34,
+            29,
+            25
+          ]
+        },
+        {
+          "arm": "changegated0.25",
+          "reported_ttfs_ms": {
+            "mean": 94.56985967192011,
+            "median": 61.12553297248269,
+            "p90": 197.40311297687185,
+            "p95": 249.99330877653847,
+            "p99": 298.07330081143846
+          },
+          "common_ttfs_ms": {
+            "mean": 94.19610275610663,
+            "median": 59.722390983608875,
+            "p90": 197.40311297687185,
+            "p95": 249.99330877653847,
+            "p99": 298.07330081143846
+          },
+          "missing_sentence": 7,
+          "missing_sentence_keys": [
+            "c10-p31",
+            "c18-p55",
+            "c2-p8",
+            "c21-p65",
+            "c24-p73",
+            "c26-p78",
+            "c4-p14"
+          ],
+          "drafted_tokens": 60156,
+          "final_candidate_tokens": 5486,
+          "final_accepted_tokens": 834,
+          "foreground_output_tokens": 13296,
+          "gate_skips": 456,
+          "verifies_skipped": 5056,
+          "mode_counts": {
+            "interrupt": 96
+          },
+          "mean_final_poll_ms": 1.8974817739995469,
+          "mean_completion_ms": 782.3136651284135,
+          "wall_seconds": 542.5477658230229,
+          "virtual_makespan_s": 2421.370599705994,
+          "load_gate_busy_fraction": 0.05594026185410985,
+          "engine_steps": 70039,
+          "step_ms": {
+            "mean": 6.042863896496791,
+            "p50": 5.699579982319847,
+            "p99": 12.771634996170178,
+            "max": 532.3268299980555
+          },
+          "tick_ms": {
+            "mean": 6.204310117230843,
+            "p50": 5.781870015198365,
+            "p99": 13.682591990800574,
+            "max": 664.4173530221451
+          },
+          "ticks_over_150ms": 6,
+          "full_response_mismatches": 13,
+          "full_mismatch_keys": [
+            "c1-p4",
+            "c13-p39",
+            "c18-p54",
+            "c2-p7",
+            "c21-p63",
+            "c21-p65",
+            "c23-p69",
+            "c24-p72",
+            "c28-p84",
+            "c29-p87",
+            "c3-p11",
+            "c7-p23",
+            "c8-p26"
+          ],
+          "first_sentence_mismatches": 1,
+          "sentence_mismatch_examples": [
+            {
+              "key": "c24-p72",
+              "wait_text": "Eating only chicken and not consuming red meat can be a part of a healthy diet, but it's important to consider a few factors:\n\n1.",
+              "policy_text": "Eating only chicken and not consuming red meat can be a part of a healthy diet, but it's important to consider the nutritional balance."
+            }
+          ],
+          "matched_pairs": 88,
+          "paired_common_saved_ms": {
+            "mean": 21.55977308046369,
+            "median": 1.382827409543097,
+            "p90": 101.64179626735859,
+            "p95": 159.5000386587344,
+            "p99": 211.28670914913528
+          },
+          "paired_common_mean_reduction_pct": 18.625208374651155,
+          "paired_common_wins_ties_losses_5ms": [
+            35,
+            27,
+            26
+          ]
+        },
+        {
+          "arm": "oracle",
+          "reported_ttfs_ms": {
+            "mean": 83.6120875046357,
+            "median": 57.86738303947914,
+            "p90": 184.67606833769423,
+            "p95": 226.86768903918164,
+            "p99": 276.5209320525166
+          },
+          "common_ttfs_ms": {
+            "mean": 83.1485474768871,
+            "median": 57.78139649368086,
+            "p90": 184.67606833769423,
+            "p95": 226.86768903918164,
+            "p99": 276.5209320525166
+          },
+          "missing_sentence": 7,
+          "missing_sentence_keys": [
+            "c10-p31",
+            "c18-p55",
+            "c2-p8",
+            "c21-p65",
+            "c24-p73",
+            "c26-p78",
+            "c4-p14"
+          ],
+          "drafted_tokens": 28569,
+          "final_candidate_tokens": 3582,
+          "final_accepted_tokens": 733,
+          "foreground_output_tokens": 13297,
+          "gate_skips": 0,
+          "verifies_skipped": 2373,
+          "mode_counts": {
+            "wait": 59,
+            "interrupt": 37
+          },
+          "mean_final_poll_ms": 1.0881054677203867,
+          "mean_completion_ms": 774.185361656616,
+          "wall_seconds": 255.68520673498278,
+          "virtual_makespan_s": 2421.368390444003,
+          "load_gate_busy_fraction": 0.1406544996853367,
+          "engine_steps": 41314,
+          "step_ms": {
+            "mean": 6.046749775995079,
+            "p50": 5.715347011573613,
+            "p99": 13.242360000731423,
+            "max": 91.06537501793355
+          },
+          "tick_ms": {
+            "mean": 6.17710463152866,
+            "p50": 5.784781009424478,
+            "p99": 14.164074003929272,
+            "max": 121.61333198309876
+          },
+          "ticks_over_150ms": 0,
+          "full_response_mismatches": 5,
+          "full_mismatch_keys": [
+            "c13-p39",
+            "c23-p69",
+            "c24-p72",
+            "c29-p87",
+            "c8-p26"
+          ],
+          "first_sentence_mismatches": 1,
+          "sentence_mismatch_examples": [
+            {
+              "key": "c24-p72",
+              "wait_text": "Eating only chicken and not consuming red meat can be a part of a healthy diet, but it's important to consider a few factors:\n\n1.",
+              "policy_text": "Eating only chicken and not consuming red meat can be a part of a healthy diet, but it's important to consider the nutritional balance."
+            }
+          ],
+          "matched_pairs": 88,
+          "paired_common_saved_ms": {
+            "mean": 32.607328359683216,
+            "median": 3.2338625605916604,
+            "p90": 105.63282255316153,
+            "p95": 173.22642006911337,
+            "p99": 213.35237080347724
+          },
+          "paired_common_mean_reduction_pct": 28.16904811442989,
+          "paired_common_wins_ties_losses_5ms": [
+            37,
+            46,
+            5
+          ]
+        }
+      ],
+      "job_telemetry": {
+        "samples": 1630,
+        "scope": "all available post-preflight samples, including model startup and warmup; not per arm",
+        "mean_gpu_busy_pct": 72.520245398773,
+        "mean_memory_activity_pct": 66.13006134969325,
+        "mean_memory_used_mib": 60600.54539877301,
+        "mean_power_watts": 404.62952147239264
+      }
+    },
+    {
+      "rate_conversations_per_minute": 4.0,
+      "offered_turns_per_second": 0.2,
+      "job_id": "7493490",
+      "file": "multi-NVIDIA_H100_80GB_HBM3-poisson-r4-s0-prio-20261202-191852-7493490.jsonl",
+      "sha256": "eaad1bbed2e852d28aa93e3d4ad42efee8cfd0ee78f9c52aacfd929d580035c6",
+      "config": {
+        "type": "config",
+        "output": "PredGen/multi-NVIDIA_H100_80GB_HBM3-poisson-r4-s0-prio-20261202-191852-7493490.jsonl",
+        "model": "/storage/ice1/0/4/lheck6/CS6604_ECE6256/hf_cache/hub/models--Qwen--Qwen2.5-7B-Instruct/snapshots/a09a35458c702b33eeacc393d103063234e8bc28",
+        "revision": null,
+        "dtype": "float16",
+        "users": "1,2,4,8",
+        "arms": "wait,priochange,changegated0.25,oracle",
+        "limit": null,
+        "max_input_seconds": 60.0,
+        "max_new_tokens": 256,
+        "gap_seconds": 8.0,
+        "stagger_seconds": 10.0,
+        "seed": 0,
+        "arrival": "poisson",
+        "rates": "4",
+        "turns_per_conversation": 3,
+        "stability_labels": "/storage/ice1/2/8/vmohanty7/conv-ai-abhishek-h100-20261202/PredGen/stability_labels.json",
+        "save_steps": true,
+        "priority_engine": true,
+        "max_num_batched_tokens": null,
+        "gate_ms": null,
+        "gate_resume_ms": null,
+        "gate_ratio": 1.19,
+        "gate_resume_ratio": 1.08,
+        "gate_window_s": 0.5,
+        "gate_eps": 0.25,
+        "prompt_count": 96,
+        "settings": {
+          "chars_per_minute": 600,
+          "start_seconds": 5,
+          "initial_tokens": 30,
+          "update_tokens": 10,
+          "max_new_tokens": 256,
+          "gate_ms": 35.0,
+          "gate_resume_ms": 32.0,
+          "gate_window_s": 0.5,
+          "gate_eps": 0.25,
+          "gate_seed": 0
+        },
+        "vllm_version": "0.34.0"
+      },
+      "calibration": {
+        "type": "calibration",
+        "one_user_step_ms": 5.753661040216684,
+        "gate_ms": 6.846856637857854,
+        "gate_resume_ms": 6.213953923434019
+      },
+      "turns_per_arm": 96,
+      "common_sentence_matched_turns": 89,
+      "common_excluded_keys": [
+        "c10-p31",
+        "c18-p55",
+        "c2-p8",
+        "c21-p65",
+        "c24-p73",
+        "c26-p78",
+        "c4-p14"
+      ],
+      "arms": [
+        {
+          "arm": "wait",
+          "reported_ttfs_ms": {
+            "mean": 116.81024441345345,
+            "median": 97.23514093116137,
+            "p90": 230.48201290828274,
+            "p95": 257.33148418368046,
+            "p99": 286.5606148185975
+          },
+          "common_ttfs_ms": {
+            "mean": 116.81024441345345,
+            "median": 97.23514093116137,
+            "p90": 230.48201290828274,
+            "p95": 257.33148418368046,
+            "p99": 286.5606148185975
+          },
+          "missing_sentence": 7,
+          "missing_sentence_keys": [
+            "c10-p31",
+            "c18-p55",
+            "c2-p8",
+            "c21-p65",
+            "c24-p73",
+            "c26-p78",
+            "c4-p14"
+          ],
+          "drafted_tokens": 0,
+          "final_candidate_tokens": 0,
+          "final_accepted_tokens": 0,
+          "foreground_output_tokens": 13364,
+          "gate_skips": 0,
+          "verifies_skipped": 0,
+          "mode_counts": {
+            "wait": 96
+          },
+          "mean_final_poll_ms": 0.4251226233161394,
+          "mean_completion_ms": 823.5696297938057,
+          "wall_seconds": 73.14285764377564,
+          "virtual_makespan_s": 661.9139249831072,
+          "load_gate_busy_fraction": 0.07057877813504823,
+          "engine_steps": 12440,
+          "step_ms": {
+            "mean": 5.7999198980422815,
+            "p50": 5.764333065599203,
+            "p99": 5.901847034692764,
+            "max": 14.198333024978638
+          },
+          "tick_ms": {
+            "mean": 5.875339875839219,
+            "p50": 5.834651179611683,
+            "p99": 5.9843240305781364,
+            "max": 15.555141028016806
+          },
+          "ticks_over_150ms": 0
+        },
+        {
+          "arm": "priochange",
+          "reported_ttfs_ms": {
+            "mean": 94.8230300847532,
+            "median": 67.49112938587132,
+            "p90": 199.91217724955845,
+            "p95": 257.1294349015716,
+            "p99": 299.8565670492894
+          },
+          "common_ttfs_ms": {
+            "mean": 94.8230300847532,
+            "median": 67.49112938587132,
+            "p90": 199.91217724955845,
+            "p95": 257.1294349015716,
+            "p99": 299.8565670492894
+          },
+          "missing_sentence": 7,
+          "missing_sentence_keys": [
+            "c10-p31",
+            "c18-p55",
+            "c2-p8",
+            "c21-p65",
+            "c24-p73",
+            "c26-p78",
+            "c4-p14"
+          ],
+          "drafted_tokens": 60254,
+          "final_candidate_tokens": 5342,
+          "final_accepted_tokens": 834,
+          "foreground_output_tokens": 13328,
+          "gate_skips": 0,
+          "verifies_skipped": 5088,
+          "mode_counts": {
+            "interrupt": 96
+          },
+          "mean_final_poll_ms": 5.349382018686806,
+          "mean_completion_ms": 786.4301141878954,
+          "wall_seconds": 349.97600384475663,
+          "virtual_makespan_s": 661.768402608168,
+          "load_gate_busy_fraction": 0.088249832291777,
+          "engine_steps": 56646,
+          "step_ms": {
+            "mean": 5.982552893946848,
+            "p50": 5.695735104382038,
+            "p99": 13.337181881070137,
+            "max": 319.41743195056915
+          },
+          "tick_ms": {
+            "mean": 6.1694246126101495,
+            "p50": 5.788644310086966,
+            "p99": 14.349684584885836,
+            "max": 320.88736817240715
+          },
+          "ticks_over_150ms": 1,
+          "full_response_mismatches": 13,
+          "full_mismatch_keys": [
+            "c0-p0",
+            "c1-p4",
+            "c10-p30",
+            "c13-p39",
+            "c14-p43",
+            "c14-p44",
+            "c15-p45",
+            "c18-p54",
+            "c22-p66",
+            "c24-p72",
+            "c29-p87",
+            "c6-p18",
+            "c8-p24"
+          ],
+          "first_sentence_mismatches": 0,
+          "sentence_mismatch_examples": [],
+          "matched_pairs": 89,
+          "paired_common_saved_ms": {
+            "mean": 21.987214328700237,
+            "median": -1.8288372084498405,
+            "p90": 107.87136619910598,
+            "p95": 160.68452363833785,
+            "p99": 209.92371952161193
+          },
+          "paired_common_mean_reduction_pct": 18.823018853445607,
+          "paired_common_wins_ties_losses_5ms": [
+            30,
+            25,
+            34
+          ]
+        },
+        {
+          "arm": "changegated0.25",
+          "reported_ttfs_ms": {
+            "mean": 91.35807491270167,
+            "median": 66.48729126965236,
+            "p90": 196.75625158788534,
+            "p95": 240.43989308080427,
+            "p99": 279.7525732778006
+          },
+          "common_ttfs_ms": {
+            "mean": 91.35807491270167,
+            "median": 66.48729126965236,
+            "p90": 196.75625158788534,
+            "p95": 240.43989308080427,
+            "p99": 279.7525732778006
+          },
+          "missing_sentence": 7,
+          "missing_sentence_keys": [
+            "c10-p31",
+            "c18-p55",
+            "c2-p8",
+            "c21-p65",
+            "c24-p73",
+            "c26-p78",
+            "c4-p14"
+          ],
+          "drafted_tokens": 58799,
+          "final_candidate_tokens": 5312,
+          "final_accepted_tokens": 834,
+          "foreground_output_tokens": 13302,
+          "gate_skips": 353,
+          "verifies_skipped": 4915,
+          "mode_counts": {
+            "interrupt": 96
+          },
+          "mean_final_poll_ms": 2.1667001031975275,
+          "mean_completion_ms": 780.6552469763104,
+          "wall_seconds": 410.45581457484514,
+          "virtual_makespan_s": 661.7705940548896,
+          "load_gate_busy_fraction": 0.046595891155476646,
+          "engine_steps": 55198,
+          "step_ms": {
+            "mean": 5.938158798151607,
+            "p50": 5.652706138789654,
+            "p99": 13.093078974634409,
+            "max": 411.3355837762356
+          },
+          "tick_ms": {
+            "mean": 6.123780701620232,
+            "p50": 5.751278251409531,
+            "p99": 14.03120206668973,
+            "max": 412.0407598093152
+          },
+          "ticks_over_150ms": 1,
+          "full_response_mismatches": 10,
+          "full_mismatch_keys": [
+            "c1-p4",
+            "c10-p30",
+            "c13-p39",
+            "c14-p44",
+            "c18-p54",
+            "c23-p69",
+            "c24-p72",
+            "c29-p87",
+            "c6-p18",
+            "c8-p24"
+          ],
+          "first_sentence_mismatches": 0,
+          "sentence_mismatch_examples": [],
+          "matched_pairs": 89,
+          "paired_common_saved_ms": {
+            "mean": 25.452169500751776,
+            "median": -0.5475636571645737,
+            "p90": 107.56297642365098,
+            "p95": 148.4285476617515,
+            "p99": 212.27828785777092
+          },
+          "paired_common_mean_reduction_pct": 21.789329890161895,
+          "paired_common_wins_ties_losses_5ms": [
+            31,
+            25,
+            33
+          ]
+        },
+        {
+          "arm": "oracle",
+          "reported_ttfs_ms": {
+            "mean": 88.64012195714561,
+            "median": 66.38963827927569,
+            "p90": 195.2716787004647,
+            "p95": 226.7036576373016,
+            "p99": 273.8410968333476
+          },
+          "common_ttfs_ms": {
+            "mean": 88.64012195714561,
+            "median": 66.38963827927569,
+            "p90": 195.2716787004647,
+            "p95": 226.7036576373016,
+            "p99": 273.8410968333476
+          },
+          "missing_sentence": 7,
+          "missing_sentence_keys": [
+            "c10-p31",
+            "c18-p55",
+            "c2-p8",
+            "c21-p65",
+            "c24-p73",
+            "c26-p78",
+            "c4-p14"
+          ],
+          "drafted_tokens": 28403,
+          "final_candidate_tokens": 3468,
+          "final_accepted_tokens": 733,
+          "foreground_output_tokens": 13313,
+          "gate_skips": 0,
+          "verifies_skipped": 2350,
+          "mode_counts": {
+            "wait": 59,
+            "interrupt": 37
+          },
+          "mean_final_poll_ms": 3.2968077880194033,
+          "mean_completion_ms": 775.8378338489501,
+          "wall_seconds": 225.2154101151973,
+          "virtual_makespan_s": 661.7678127945966,
+          "load_gate_busy_fraction": 0.14291577737645708,
+          "engine_steps": 36546,
+          "step_ms": {
+            "mean": 6.000031960030997,
+            "p50": 5.659413058310747,
+            "p99": 13.530123978853226,
+            "max": 281.9158579222858
+          },
+          "tick_ms": {
+            "mean": 6.15187459980035,
+            "p50": 5.737870931625366,
+            "p99": 14.565466903150082,
+            "max": 282.56193082779646
+          },
+          "ticks_over_150ms": 1,
+          "full_response_mismatches": 7,
+          "full_mismatch_keys": [
+            "c1-p4",
+            "c10-p30",
+            "c13-p39",
+            "c14-p43",
+            "c23-p69",
+            "c24-p72",
+            "c29-p87"
+          ],
+          "first_sentence_mismatches": 0,
+          "sentence_mismatch_examples": [],
+          "matched_pairs": 89,
+          "paired_common_saved_ms": {
+            "mean": 28.170122456307826,
+            "median": 1.8923846073448658,
+            "p90": 107.00186667963862,
+            "p95": 163.36570028215647,
+            "p99": 210.8664414845407
+          },
+          "paired_common_mean_reduction_pct": 24.116140324643798,
+          "paired_common_wins_ties_losses_5ms": [
+            34,
+            39,
+            16
+          ]
+        }
+      ],
+      "job_telemetry": {
+        "samples": 1363,
+        "scope": "all available post-preflight samples, including model startup and warmup; not per arm",
+        "mean_gpu_busy_pct": 70.9046221570066,
+        "mean_memory_activity_pct": 65.05502567865004,
+        "mean_memory_used_mib": 58467.00513573001,
+        "mean_power_watts": 391.4602054292003
+      }
+    },
+    {
+      "rate_conversations_per_minute": 8.0,
+      "offered_turns_per_second": 0.4,
+      "job_id": "7493491",
+      "file": "multi-NVIDIA_H100_80GB_HBM3-poisson-r8-s0-prio-20261202-191852-7493491.jsonl",
+      "sha256": "ff8b781290c7f5d5f59e4002e501c10c5e78252fcb558252e38cbcf68c66305c",
+      "config": {
+        "type": "config",
+        "output": "PredGen/multi-NVIDIA_H100_80GB_HBM3-poisson-r8-s0-prio-20261202-191852-7493491.jsonl",
+        "model": "/storage/ice1/0/4/lheck6/CS6604_ECE6256/hf_cache/hub/models--Qwen--Qwen2.5-7B-Instruct/snapshots/a09a35458c702b33eeacc393d103063234e8bc28",
+        "revision": null,
+        "dtype": "float16",
+        "users": "1,2,4,8",
+        "arms": "wait,priochange,changegated0.25,oracle",
+        "limit": null,
+        "max_input_seconds": 60.0,
+        "max_new_tokens": 256,
+        "gap_seconds": 8.0,
+        "stagger_seconds": 10.0,
+        "seed": 0,
+        "arrival": "poisson",
+        "rates": "8",
+        "turns_per_conversation": 3,
+        "stability_labels": "/storage/ice1/2/8/vmohanty7/conv-ai-abhishek-h100-20261202/PredGen/stability_labels.json",
+        "save_steps": true,
+        "priority_engine": true,
+        "max_num_batched_tokens": null,
+        "gate_ms": null,
+        "gate_resume_ms": null,
+        "gate_ratio": 1.19,
+        "gate_resume_ratio": 1.08,
+        "gate_window_s": 0.5,
+        "gate_eps": 0.25,
+        "prompt_count": 96,
+        "settings": {
+          "chars_per_minute": 600,
+          "start_seconds": 5,
+          "initial_tokens": 30,
+          "update_tokens": 10,
+          "max_new_tokens": 256,
+          "gate_ms": 35.0,
+          "gate_resume_ms": 32.0,
+          "gate_window_s": 0.5,
+          "gate_eps": 0.25,
+          "gate_seed": 0
+        },
+        "vllm_version": "0.34.0"
+      },
+      "calibration": {
+        "type": "calibration",
+        "one_user_step_ms": 5.857755895704031,
+        "gate_ms": 6.970729515887797,
+        "gate_resume_ms": 6.3263763673603535
+      },
+      "turns_per_arm": 96,
+      "common_sentence_matched_turns": 89,
+      "common_excluded_keys": [
+        "c10-p31",
+        "c18-p55",
+        "c2-p8",
+        "c21-p65",
+        "c24-p73",
+        "c26-p78",
+        "c4-p14"
+      ],
+      "arms": [
+        {
+          "arm": "wait",
+          "reported_ttfs_ms": {
+            "mean": 118.06816775119867,
+            "median": 102.49170342996194,
+            "p90": 233.42495534541285,
+            "p95": 256.8631048314387,
+            "p99": 291.12669305965255
+          },
+          "common_ttfs_ms": {
+            "mean": 118.06816775119867,
+            "median": 102.49170342996194,
+            "p90": 233.42495534541285,
+            "p95": 256.8631048314387,
+            "p99": 291.12669305965255
+          },
+          "missing_sentence": 7,
+          "missing_sentence_keys": [
+            "c10-p31",
+            "c18-p55",
+            "c2-p8",
+            "c21-p65",
+            "c24-p73",
+            "c26-p78",
+            "c4-p14"
+          ],
+          "drafted_tokens": 0,
+          "final_candidate_tokens": 0,
+          "final_accepted_tokens": 0,
+          "foreground_output_tokens": 13364,
+          "gate_skips": 0,
+          "verifies_skipped": 0,
+          "mode_counts": {
+            "wait": 96
+          },
+          "mean_final_poll_ms": 0.4702239048278341,
+          "mean_completion_ms": 838.147566964412,
+          "wall_seconds": 72.42877847515047,
+          "virtual_makespan_s": 372.9337838114987,
+          "load_gate_busy_fraction": 0.05648691056239161,
+          "engine_steps": 12109,
+          "step_ms": {
+            "mean": 5.906268480193931,
+            "p50": 5.8740307576954365,
+            "p99": 5.960475653409958,
+            "max": 14.3525879830122
+          },
+          "tick_ms": {
+            "mean": 5.977204102759469,
+            "p50": 5.94245595857501,
+            "p99": 6.067165639251471,
+            "max": 15.4349310323596
+          },
+          "ticks_over_150ms": 0
+        },
+        {
+          "arm": "priochange",
+          "reported_ttfs_ms": {
+            "mean": 97.77986447126337,
+            "median": 74.24690899002684,
+            "p90": 204.06155636021595,
+            "p95": 251.20647217096348,
+            "p99": 305.00319127082776
+          },
+          "common_ttfs_ms": {
+            "mean": 97.77986447126337,
+            "median": 74.24690899002684,
+            "p90": 204.06155636021595,
+            "p95": 251.20647217096348,
+            "p99": 305.00319127082776
+          },
+          "missing_sentence": 7,
+          "missing_sentence_keys": [
+            "c10-p31",
+            "c18-p55",
+            "c2-p8",
+            "c21-p65",
+            "c24-p73",
+            "c26-p78",
+            "c4-p14"
+          ],
+          "drafted_tokens": 58415,
+          "final_candidate_tokens": 5156,
+          "final_accepted_tokens": 834,
+          "foreground_output_tokens": 13330,
+          "gate_skips": 0,
+          "verifies_skipped": 4900,
+          "mode_counts": {
+            "interrupt": 96
+          },
+          "mean_final_poll_ms": 4.96300433533851,
+          "mean_completion_ms": 813.0478691505547,
+          "wall_seconds": 278.026811435353,
+          "virtual_makespan_s": 372.7600111441503,
+          "load_gate_busy_fraction": 0.03917627088358796,
+          "engine_steps": 44772,
+          "step_ms": {
+            "mean": 6.013264896485492,
+            "p50": 5.837834905833006,
+            "p99": 12.482645455747843,
+            "max": 295.4395548440516
+          },
+          "tick_ms": {
+            "mean": 6.2040652853886,
+            "p50": 5.942135117948055,
+            "p99": 13.17197596654296,
+            "max": 296.06119310483336
+          },
+          "ticks_over_150ms": 1,
+          "full_response_mismatches": 10,
+          "full_mismatch_keys": [
+            "c0-p0",
+            "c1-p4",
+            "c13-p39",
+            "c14-p43",
+            "c18-p54",
+            "c21-p63",
+            "c21-p64",
+            "c24-p72",
+            "c6-p18",
+            "c8-p24"
+          ],
+          "first_sentence_mismatches": 0,
+          "sentence_mismatch_examples": [],
+          "matched_pairs": 89,
+          "paired_common_saved_ms": {
+            "mean": 20.28830327993531,
+            "median": -6.547287572175264,
+            "p90": 104.43522082641721,
+            "p95": 159.27045932039618,
+            "p99": 217.58350543677807
+          },
+          "paired_common_mean_reduction_pct": 17.183550542334334,
+          "paired_common_wins_ties_losses_5ms": [
+            30,
+            13,
+            46
+          ]
+        },
+        {
+          "arm": "changegated0.25",
+          "reported_ttfs_ms": {
+            "mean": 101.48204236237346,
+            "median": 70.81079056627004,
+            "p90": 210.93441995824946,
+            "p95": 278.60499564559404,
+            "p99": 464.37639373203865
+          },
+          "common_ttfs_ms": {
+            "mean": 101.48204236237346,
+            "median": 70.81079056627004,
+            "p90": 210.93441995824946,
+            "p95": 278.60499564559404,
+            "p99": 464.37639373203865
+          },
+          "missing_sentence": 7,
+          "missing_sentence_keys": [
+            "c10-p31",
+            "c18-p55",
+            "c2-p8",
+            "c21-p65",
+            "c24-p73",
+            "c26-p78",
+            "c4-p14"
+          ],
+          "drafted_tokens": 57801,
+          "final_candidate_tokens": 5118,
+          "final_accepted_tokens": 834,
+          "foreground_output_tokens": 13336,
+          "gate_skips": 157,
+          "verifies_skipped": 4832,
+          "mode_counts": {
+            "interrupt": 96
+          },
+          "mean_final_poll_ms": 6.523442370372612,
+          "mean_completion_ms": 800.3331459672469,
+          "wall_seconds": 292.3295510862954,
+          "virtual_makespan_s": 372.76201711798115,
+          "load_gate_busy_fraction": 0.024030903292458338,
+          "engine_steps": 44526,
+          "step_ms": {
+            "mean": 5.935072453764257,
+            "p50": 5.697072017937899,
+            "p99": 12.571081053465605,
+            "max": 587.5841276720166
+          },
+          "tick_ms": {
+            "mean": 6.134207483727575,
+            "p50": 5.788622889667749,
+            "p99": 13.357438612729311,
+            "max": 588.8316771015525
+          },
+          "ticks_over_150ms": 6,
+          "full_response_mismatches": 11,
+          "full_mismatch_keys": [
+            "c0-p0",
+            "c12-p37",
+            "c13-p39",
+            "c14-p43",
+            "c14-p44",
+            "c18-p54",
+            "c21-p63",
+            "c23-p69",
+            "c24-p72",
+            "c3-p11",
+            "c8-p24"
+          ],
+          "first_sentence_mismatches": 0,
+          "sentence_mismatch_examples": [],
+          "matched_pairs": 89,
+          "paired_common_saved_ms": {
+            "mean": 16.58612538882521,
+            "median": -4.6236347407102585,
+            "p90": 107.51472739502788,
+            "p95": 157.92936459183693,
+            "p99": 220.1314140111208
+          },
+          "paired_common_mean_reduction_pct": 14.047923080992183,
+          "paired_common_wins_ties_losses_5ms": [
+            29,
+            16,
+            44
+          ]
+        },
+        {
+          "arm": "oracle",
+          "reported_ttfs_ms": {
+            "mean": 88.87648605457343,
+            "median": 65.84524427195504,
+            "p90": 192.42780311520846,
+            "p95": 227.0476516610529,
+            "p99": 276.68484235182336
+          },
+          "common_ttfs_ms": {
+            "mean": 88.87648605457343,
+            "median": 65.84524427195504,
+            "p90": 192.42780311520846,
+            "p95": 227.0476516610529,
+            "p99": 276.68484235182336
+          },
+          "missing_sentence": 7,
+          "missing_sentence_keys": [
+            "c10-p31",
+            "c18-p55",
+            "c2-p8",
+            "c21-p65",
+            "c24-p73",
+            "c26-p78",
+            "c4-p14"
+          ],
+          "drafted_tokens": 27945,
+          "final_candidate_tokens": 3427,
+          "final_accepted_tokens": 733,
+          "foreground_output_tokens": 13334,
+          "gate_skips": 0,
+          "verifies_skipped": 2299,
+          "mode_counts": {
+            "wait": 59,
+            "interrupt": 37
+          },
+          "mean_final_poll_ms": 1.8327766256294915,
+          "mean_completion_ms": 785.2703283765865,
+          "wall_seconds": 193.9489589817822,
+          "virtual_makespan_s": 372.76552172999857,
+          "load_gate_busy_fraction": 0.08372518698519897,
+          "engine_steps": 31687,
+          "step_ms": {
+            "mean": 5.9487549828505175,
+            "p50": 5.707378964871168,
+            "p99": 13.203392270952463,
+            "max": 38.397219963371754
+          },
+          "tick_ms": {
+            "mean": 6.11260366362238,
+            "p50": 5.783651955425739,
+            "p99": 14.194154180586338,
+            "max": 268.1537279859185
+          },
+          "ticks_over_150ms": 1,
+          "full_response_mismatches": 7,
+          "full_mismatch_keys": [
+            "c13-p39",
+            "c14-p44",
+            "c21-p65",
+            "c24-p72",
+            "c29-p87",
+            "c6-p18",
+            "c8-p24"
+          ],
+          "first_sentence_mismatches": 0,
+          "sentence_mismatch_examples": [],
+          "matched_pairs": 89,
+          "paired_common_saved_ms": {
+            "mean": 29.19168169662524,
+            "median": 1.5788660384714603,
+            "p90": 104.34249741956592,
+            "p95": 159.67393247410655,
+            "p99": 219.64640961959958
+          },
+          "paired_common_mean_reduction_pct": 24.724430176760215,
+          "paired_common_wins_ties_losses_5ms": [
+            33,
+            28,
+            28
+          ]
+        }
+      ],
+      "job_telemetry": {
+        "samples": 1141,
+        "scope": "all available post-preflight samples, including model startup and warmup; not per arm",
+        "mean_gpu_busy_pct": 71.18755477651183,
+        "mean_memory_activity_pct": 64.42243645924627,
+        "mean_memory_used_mib": 55829.56266432953,
+        "mean_power_watts": 378.6170990359334
+      }
+    },
+    {
+      "rate_conversations_per_minute": 16.0,
+      "offered_turns_per_second": 0.8,
+      "job_id": "7493492",
+      "file": "multi-NVIDIA_H100_80GB_HBM3-poisson-r16-s0-prio-20261202-191852-7493492.jsonl",
+      "sha256": "f3ee36986c8531dd221cc517f07004a8147c02865d560750b77b394af840dbbb",
+      "config": {
+        "type": "config",
+        "output": "PredGen/multi-NVIDIA_H100_80GB_HBM3-poisson-r16-s0-prio-20261202-191852-7493492.jsonl",
+        "model": "/storage/ice1/0/4/lheck6/CS6604_ECE6256/hf_cache/hub/models--Qwen--Qwen2.5-7B-Instruct/snapshots/a09a35458c702b33eeacc393d103063234e8bc28",
+        "revision": null,
+        "dtype": "float16",
+        "users": "1,2,4,8",
+        "arms": "wait,priochange,changegated0.25,oracle",
+        "limit": null,
+        "max_input_seconds": 60.0,
+        "max_new_tokens": 256,
+        "gap_seconds": 8.0,
+        "stagger_seconds": 10.0,
+        "seed": 0,
+        "arrival": "poisson",
+        "rates": "16",
+        "turns_per_conversation": 3,
+        "stability_labels": "/storage/ice1/2/8/vmohanty7/conv-ai-abhishek-h100-20261202/PredGen/stability_labels.json",
+        "save_steps": true,
+        "priority_engine": true,
+        "max_num_batched_tokens": null,
+        "gate_ms": null,
+        "gate_resume_ms": null,
+        "gate_ratio": 1.19,
+        "gate_resume_ratio": 1.08,
+        "gate_window_s": 0.5,
+        "gate_eps": 0.25,
+        "prompt_count": 96,
+        "settings": {
+          "chars_per_minute": 600,
+          "start_seconds": 5,
+          "initial_tokens": 30,
+          "update_tokens": 10,
+          "max_new_tokens": 256,
+          "gate_ms": 35.0,
+          "gate_resume_ms": 32.0,
+          "gate_window_s": 0.5,
+          "gate_eps": 0.25,
+          "gate_seed": 0
+        },
+        "vllm_version": "0.34.0"
+      },
+      "calibration": {
+        "type": "calibration",
+        "one_user_step_ms": 5.871145986020565,
+        "gate_ms": 6.986663723364472,
+        "gate_resume_ms": 6.34083766490221
+      },
+      "turns_per_arm": 96,
+      "common_sentence_matched_turns": 89,
+      "common_excluded_keys": [
+        "c10-p31",
+        "c18-p55",
+        "c2-p8",
+        "c21-p65",
+        "c24-p73",
+        "c26-p78",
+        "c4-p14"
+      ],
+      "arms": [
+        {
+          "arm": "wait",
+          "reported_ttfs_ms": {
+            "mean": 120.65968731553487,
+            "median": 102.8856079959155,
+            "p90": 234.3574701899911,
+            "p95": 264.14416289397025,
+            "p99": 302.19479441687724
+          },
+          "common_ttfs_ms": {
+            "mean": 120.65968731553487,
+            "median": 102.8856079959155,
+            "p90": 234.3574701899911,
+            "p95": 264.14416289397025,
+            "p99": 302.19479441687724
+          },
+          "missing_sentence": 7,
+          "missing_sentence_keys": [
+            "c10-p31",
+            "c18-p55",
+            "c2-p8",
+            "c21-p65",
+            "c24-p73",
+            "c26-p78",
+            "c4-p14"
+          ],
+          "drafted_tokens": 0,
+          "final_candidate_tokens": 0,
+          "final_accepted_tokens": 0,
+          "foreground_output_tokens": 13354,
+          "gate_skips": 0,
+          "verifies_skipped": 0,
+          "mode_counts": {
+            "wait": 96
+          },
+          "mean_final_poll_ms": 0.9447187688832829,
+          "mean_completion_ms": 840.7224419833263,
+          "wall_seconds": 64.98517903825268,
+          "virtual_makespan_s": 228.4319319727739,
+          "load_gate_busy_fraction": 0.05923537540304007,
+          "engine_steps": 10855,
+          "step_ms": {
+            "mean": 5.906074839154664,
+            "p50": 5.873661953955889,
+            "p99": 6.021254695951939,
+            "max": 14.256371185183525
+          },
+          "tick_ms": {
+            "mean": 5.982388237655122,
+            "p50": 5.943681113421917,
+            "p99": 6.190948188304901,
+            "max": 15.464655123651028
+          },
+          "ticks_over_150ms": 0
+        },
+        {
+          "arm": "priochange",
+          "reported_ttfs_ms": {
+            "mean": 98.59929314353278,
+            "median": 74.7047754679162,
+            "p90": 216.2104961021072,
+            "p95": 262.80703979053044,
+            "p99": 301.2149740941936
+          },
+          "common_ttfs_ms": {
+            "mean": 98.59929314353278,
+            "median": 74.7047754679162,
+            "p90": 216.2104961021072,
+            "p95": 262.80703979053044,
+            "p99": 301.2149740941936
+          },
+          "missing_sentence": 7,
+          "missing_sentence_keys": [
+            "c10-p31",
+            "c18-p55",
+            "c2-p8",
+            "c21-p65",
+            "c24-p73",
+            "c26-p78",
+            "c4-p14"
+          ],
+          "drafted_tokens": 56584,
+          "final_candidate_tokens": 5079,
+          "final_accepted_tokens": 834,
+          "foreground_output_tokens": 13346,
+          "gate_skips": 0,
+          "verifies_skipped": 4717,
+          "mode_counts": {
+            "interrupt": 96
+          },
+          "mean_final_poll_ms": 2.8180279951075526,
+          "mean_completion_ms": 824.4345604855282,
+          "wall_seconds": 197.02603409439325,
+          "virtual_makespan_s": 228.30469975945556,
+          "load_gate_busy_fraction": 0.024179510713042376,
+          "engine_steps": 31597,
+          "step_ms": {
+            "mean": 5.975568766900846,
+            "p50": 5.870620254427195,
+            "p99": 10.373136959969997,
+            "max": 25.219310075044632
+          },
+          "tick_ms": {
+            "mean": 6.230674347649163,
+            "p50": 5.97577216103673,
+            "p99": 11.128223966807127,
+            "max": 303.46456728875637
+          },
+          "ticks_over_150ms": 1,
+          "full_response_mismatches": 12,
+          "full_mismatch_keys": [
+            "c1-p4",
+            "c12-p37",
+            "c13-p39",
+            "c15-p45",
+            "c18-p54",
+            "c21-p65",
+            "c23-p69",
+            "c27-p81",
+            "c29-p87",
+            "c30-p90",
+            "c6-p18",
+            "c8-p24"
+          ],
+          "first_sentence_mismatches": 0,
+          "sentence_mismatch_examples": [],
+          "matched_pairs": 89,
+          "paired_common_saved_ms": {
+            "mean": 22.06039417200209,
+            "median": -4.630636889487505,
+            "p90": 107.63651505112648,
+            "p95": 166.0250904969871,
+            "p99": 219.70494650304317
+          },
+          "paired_common_mean_reduction_pct": 18.283152113855866,
+          "paired_common_wins_ties_losses_5ms": [
+            29,
+            17,
+            43
+          ]
+        },
+        {
+          "arm": "changegated0.25",
+          "reported_ttfs_ms": {
+            "mean": 98.2248120511059,
+            "median": 73.76721479676007,
+            "p90": 214.89293406985155,
+            "p95": 261.54293051429534,
+            "p99": 300.4811845719928
+          },
+          "common_ttfs_ms": {
+            "mean": 98.2248120511059,
+            "median": 73.76721479676007,
+            "p90": 214.89293406985155,
+            "p95": 261.54293051429534,
+            "p99": 300.4811845719928
+          },
+          "missing_sentence": 7,
+          "missing_sentence_keys": [
+            "c10-p31",
+            "c18-p55",
+            "c2-p8",
+            "c21-p65",
+            "c24-p73",
+            "c26-p78",
+            "c4-p14"
+          ],
+          "drafted_tokens": 56257,
+          "final_candidate_tokens": 5082,
+          "final_accepted_tokens": 834,
+          "foreground_output_tokens": 13335,
+          "gate_skips": 49,
+          "verifies_skipped": 4680,
+          "mode_counts": {
+            "interrupt": 96
+          },
+          "mean_final_poll_ms": 2.8417126422199215,
+          "mean_completion_ms": 823.1469830203127,
+          "wall_seconds": 200.27846531802788,
+          "virtual_makespan_s": 228.3017874131819,
+          "load_gate_busy_fraction": 0.015040715312150727,
+          "engine_steps": 31315,
+          "step_ms": {
+            "mean": 5.966084475673494,
+            "p50": 5.867917090654373,
+            "p99": 9.897919837385416,
+            "max": 25.244062766432762
+          },
+          "tick_ms": {
+            "mean": 6.218978734611133,
+            "p50": 5.976175889372826,
+            "p99": 10.679967235773802,
+            "max": 277.56751514971256
+          },
+          "ticks_over_150ms": 1,
+          "full_response_mismatches": 12,
+          "full_mismatch_keys": [
+            "c1-p4",
+            "c13-p39",
+            "c15-p45",
+            "c18-p54",
+            "c21-p64",
+            "c21-p65",
+            "c23-p69",
+            "c23-p70",
+            "c24-p72",
+            "c27-p81",
+            "c30-p90",
+            "c8-p24"
+          ],
+          "first_sentence_mismatches": 0,
+          "sentence_mismatch_examples": [],
+          "matched_pairs": 89,
+          "paired_common_saved_ms": {
+            "mean": 22.434875264428975,
+            "median": -2.8755259700119495,
+            "p90": 107.63989295810461,
+            "p95": 166.23847419396043,
+            "p99": 224.3309672921896
+          },
+          "paired_common_mean_reduction_pct": 18.59351351189893,
+          "paired_common_wins_ties_losses_5ms": [
+            29,
+            19,
+            41
+          ]
+        },
+        {
+          "arm": "oracle",
+          "reported_ttfs_ms": {
+            "mean": 95.22089464683332,
+            "median": 64.11865031640218,
+            "p90": 204.15857954625238,
+            "p95": 260.3221072486832,
+            "p99": 286.50529570877484
+          },
+          "common_ttfs_ms": {
+            "mean": 95.22089464683332,
+            "median": 64.11865031640218,
+            "p90": 204.15857954625238,
+            "p95": 260.3221072486832,
+            "p99": 286.50529570877484
+          },
+          "missing_sentence": 7,
+          "missing_sentence_keys": [
+            "c10-p31",
+            "c18-p55",
+            "c2-p8",
+            "c21-p65",
+            "c24-p73",
+            "c26-p78",
+            "c4-p14"
+          ],
+          "drafted_tokens": 26810,
+          "final_candidate_tokens": 3311,
+          "final_accepted_tokens": 733,
+          "foreground_output_tokens": 13363,
+          "gate_skips": 0,
+          "verifies_skipped": 2190,
+          "mode_counts": {
+            "wait": 59,
+            "interrupt": 37
+          },
+          "mean_final_poll_ms": 2.87341149958024,
+          "mean_completion_ms": 818.3208204035517,
+          "wall_seconds": 153.0456587849185,
+          "virtual_makespan_s": 228.30256419814208,
+          "load_gate_busy_fraction": 0.08354440722281233,
+          "engine_steps": 24478,
+          "step_ms": {
+            "mean": 6.062336079551808,
+            "p50": 5.8698272332549095,
+            "p99": 13.367722276598215,
+            "max": 83.3938280120492
+          },
+          "tick_ms": {
+            "mean": 6.246287646832859,
+            "p50": 5.955857690423727,
+            "p99": 14.185139909386635,
+            "max": 83.52164598181844
+          },
+          "ticks_over_150ms": 0,
+          "full_response_mismatches": 9,
+          "full_mismatch_keys": [
+            "c12-p37",
+            "c13-p39",
+            "c15-p45",
+            "c21-p65",
+            "c29-p87",
+            "c29-p88",
+            "c30-p90",
+            "c6-p18",
+            "c8-p24"
+          ],
+          "first_sentence_mismatches": 0,
+          "sentence_mismatch_examples": [],
+          "matched_pairs": 89,
+          "paired_common_saved_ms": {
+            "mean": 25.43879266870156,
+            "median": -0.457539688795805,
+            "p90": 107.53525327891111,
+            "p95": 164.68148864805698,
+            "p99": 220.51481204107404
+          },
+          "paired_common_mean_reduction_pct": 21.083091821858492,
+          "paired_common_wins_ties_losses_5ms": [
+            29,
+            29,
+            31
+          ]
+        }
+      ],
+      "job_telemetry": {
+        "samples": 936,
+        "scope": "all available post-preflight samples, including model startup and warmup; not per arm",
+        "mean_gpu_busy_pct": 65.73611111111111,
+        "mean_memory_activity_pct": 58.40811965811966,
+        "mean_memory_used_mib": 51104.291666666664,
+        "mean_power_watts": 369.20394230769233
+      }
+    }
+  ],
+  "summary_checks_passed": true,
+  "totals": {
+    "responses": 1536,
+    "paired_comparisons": 1152,
+    "full_response_mismatches": 121,
+    "first_sentence_mismatches": 3,
+    "missing_sentence_responses": 112,
+    "matched_sentence_pairs": 1065,
+    "allocated_gpu_seconds": 5436,
+    "allocated_gpu_hours": 1.51
+  },
+  "accounting": [
+    {
+      "JobID": "7493489",
+      "State": "COMPLETED",
+      "Elapsed": "00:28:42",
+      "ElapsedRaw": "1722",
+      "ExitCode": "0:0",
+      "AllocTRES": "billing=8,cpu=8,gres/gpu:h100=1,gres/gpu=1,mem=32G,node=1",
+      "NodeList": "atl1-1-03-011-28-0"
+    },
+    {
+      "JobID": "7493490",
+      "State": "COMPLETED",
+      "Elapsed": "00:24:14",
+      "ElapsedRaw": "1454",
+      "ExitCode": "0:0",
+      "AllocTRES": "billing=8,cpu=8,gres/gpu:h100=1,gres/gpu=1,mem=32G,node=1",
+      "NodeList": "atl1-1-03-010-10-0"
+    },
+    {
+      "JobID": "7493491",
+      "State": "COMPLETED",
+      "Elapsed": "00:20:33",
+      "ElapsedRaw": "1233",
+      "ExitCode": "0:0",
+      "AllocTRES": "billing=8,cpu=8,gres/gpu:h100=1,gres/gpu=1,mem=32G,node=1",
+      "NodeList": "atl1-1-03-010-25-0"
+    },
+    {
+      "JobID": "7493492",
+      "State": "COMPLETED",
+      "Elapsed": "00:17:07",
+      "ElapsedRaw": "1027",
+      "ExitCode": "0:0",
+      "AllocTRES": "billing=8,cpu=8,gres/gpu:h100=1,gres/gpu=1,mem=32G,node=1",
+      "NodeList": "atl1-1-03-011-3-0"
+    }
+  ]
+}

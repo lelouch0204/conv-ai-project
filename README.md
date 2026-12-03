@@ -22,6 +22,12 @@ All policies use the same gateway and verification path. Kernel calls already
 in flight cannot be preempted. The adaptive policy is a conservative first
 controller; it has not been tuned or validated on a GPU.
 
+Abhishek's separate PredGen H100 sweep completed all 16 conditions (1,536
+responses). Its [H100 report](ABHISHEK_H100_EXPERIMENT_REPORT.md) covers the
+priority, transcript-change, load-gated, and offline-oracle arms. Lower recorded
+mean TTFS comes with mixed per-turn effects and 121 full-response mismatches
+against paired wait outputs; these runs do not establish full-output equivalence.
+
 ## Setup and checks
 
 The cluster environment uses Python 3.12 and `uv.lock`. On an allocated NVIDIA

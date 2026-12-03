@@ -1,0 +1,31 @@
+JobId=7493490 JobName=predgen-h100
+   UserId=vmohanty7(3568928) GroupId=gtperson(2626) MCS_label=N/A
+   Priority=583339 Nice=0 Account=ece QOS=coe-ice
+   JobState=RUNNING Reason=None Dependency=(null)
+   Requeue=1 Restarts=0 BatchFlag=1 Reboot=0 ExitCode=0:0
+   RunTime=00:00:02 TimeLimit=01:15:00 TimeMin=N/A
+   SubmitTime=2026-12-02T19:18:43 EligibleTime=2026-12-02T19:18:43
+   AccrueTime=Unknown
+   StartTime=2026-12-02T19:18:52 EndTime=2026-12-02T20:33:52 Deadline=N/A
+   PreemptEligibleTime=2026-12-02T19:48:52 PreemptTime=None
+   SuspendTime=None SecsPreSuspend=0 LastSchedEval=2026-12-02T19:18:52 Scheduler=Main
+   Partition=coe-gpu AllocNode:Sid=login-ice-gnr-1.pace.gatech.edu:3506300
+   ReqNodeList=(null) ExcNodeList=(null)
+   NodeList=atl1-1-03-010-10-0
+   BatchHost=atl1-1-03-010-10-0
+   NumNodes=1 NumCPUs=8 NumTasks=1 CPUs/Task=8 ReqB:S:C:T=0:0:*:*
+   ReqTRES=cpu=8,mem=32G,node=1,billing=8,gres/gpu=1,gres/gpu:h100=1
+   AllocTRES=cpu=8,mem=32G,node=1,billing=8,gres/gpu=1,gres/gpu:h100=1
+   Socks/Node=* NtasksPerN:B:S:C=1:0:*:* CoreSpec=*
+   MinCPUsNode=8 MinMemoryNode=32G MinTmpDiskNode=0
+   Features=(null) DelayBoot=00:00:00
+   OverSubscribe=NO Exclusive=NO Contiguous=0 Licenses=(null) LicensesAlloc=(null) Network=(null)
+   Command=/storage/ice1/2/8/vmohanty7/conv-ai-abhishek-h100-20261202/pace_h100/run_multi_user_h100.sbatch
+   SubmitLine=sbatch --partition=coe-gpu --account=ece --qos=coe-ice --gres=gpu:h100:1 --cpus-per-task=8 --time=01:15:00 --job-name=predgen-h100 pace_h100/run_multi_user_h100.sbatch
+   WorkDir=/storage/ice1/2/8/vmohanty7/conv-ai-abhishek-h100-20261202
+   StdErr=/storage/ice1/2/8/vmohanty7/conv-ai-abhishek-h100-20261202/PredGen/slurm-multi-7493490.out
+   StdIn=/dev/null
+   StdOut=/storage/ice1/2/8/vmohanty7/conv-ai-abhishek-h100-20261202/PredGen/slurm-multi-7493490.out
+   TresPerNode=gres/gpu:h100:1
+   TresPerTask=cpu=8
+

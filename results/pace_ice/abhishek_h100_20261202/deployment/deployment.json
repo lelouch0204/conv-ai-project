@@ -1,0 +1,59 @@
+{
+  "commit": "0cf611e308da9adbda01049daa91a4e623ed2ddb",
+  "checkout": "/storage/ice1/2/8/vmohanty7/conv-ai-abhishek-h100-20261202",
+  "partition": "coe-gpu",
+  "account": "ece",
+  "qos": "coe-ice",
+  "gpu": "h100",
+  "cpus_per_job": 8,
+  "memory": "32G",
+  "rates_conversations_per_minute": [
+    1,
+    4,
+    8,
+    16
+  ],
+  "arms": [
+    "wait",
+    "priochange",
+    "changegated0.25",
+    "oracle"
+  ],
+  "seed": 0,
+  "max_new_tokens": 256,
+  "max_input_seconds": 60,
+  "dtype": "float16",
+  "model": {
+    "model": "Qwen/Qwen2.5-7B-Instruct",
+    "revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+    "snapshot": "/storage/ice1/0/4/lheck6/CS6604_ECE6256/hf_cache/hub/models--Qwen--Qwen2.5-7B-Instruct/snapshots/a09a35458c702b33eeacc393d103063234e8bc28"
+  },
+  "time_limits": {
+    "1": "03:00:00",
+    "4": "01:15:00",
+    "8": "01:15:00",
+    "16": "01:15:00"
+  },
+  "source_batch_sha256": "4d4fadfbed3cd29b378545351ac626286f269d906dd31524f504ba9661d0de3c",
+  "deployed_batch_sha256": "dfa9a68d695b1b8465be0b7ce36d1d26e4f1ecded008b7eb4eb5008591134ee1",
+  "changes": "Deployment copies only: existing locked environment, pinned local model snapshot, coe-gpu/ece/coe-ice, GPU UUID binding, CUDA preflight and telemetry. Policy code and original scripts unchanged.",
+  "submitted_utc": "2026-12-03T00:18:44.122162+00:00",
+  "jobs": [
+    {
+      "job_id": "7493489",
+      "rate_conversations_per_minute": 1
+    },
+    {
+      "job_id": "7493490",
+      "rate_conversations_per_minute": 4
+    },
+    {
+      "job_id": "7493491",
+      "rate_conversations_per_minute": 8
+    },
+    {
+      "job_id": "7493492",
+      "rate_conversations_per_minute": 16
+    }
+  ]
+}
