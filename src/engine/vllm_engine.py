@@ -37,6 +37,7 @@ class VLLMEngine(BaseLLMEngine):
         sampling_params_cls: Any = None,
         revision: Optional[str] = None,
         collect_request_metrics: bool = False,
+        **engine_kwargs: Any,
     ) -> None:
         if llm is None or sampling_params_cls is None:
             from vllm import LLM, SamplingParams
@@ -54,6 +55,7 @@ class VLLMEngine(BaseLLMEngine):
                     tokenizer_revision=revision,
                     generation_config="vllm",
                     disable_log_stats=not collect_request_metrics,
+                    **engine_kwargs,  # e.g. scheduling_policy, max_num_batched_tokens
                 )
 
         self.llm = llm
@@ -220,36 +222,34 @@ class VLLMEngine(BaseLLMEngine):
         )
         return state, elapsed_ms
 
-    def verify_and_prefill_final(
-        self,
-        request_id: str,
-        history: Sequence[Dict[str, str]],
-        final_text: str,
-        draft_tokens: Sequence[Any],
-        max_new_tokens: int = 48,
-        *,
-        reuse_prompt_cache: bool = False,
-    ) -> Tuple[VerificationResult, ActiveSequenceState]:
-        if max_new_tokens < 1:
-            raise ValueError("max_new_tokens must be positive")
-        prompt_ids = self._format_prompt_ids(history, final_text)
-        all_draft_ids = [int(t) for t in draft_tokens]
-        draft_ids = all_draft_ids[:max_new_tokens]
-        full_ids = prompt_ids + draft_ids
-
-        prompt_len = len(prompt_ids)
+    def verification_params(
+        self, prompt_len: int, draft_len: int, reuse_prompt_cache: bool = True,
+    ) -> Any:
+        """Sampling params for one scoring request over ``prompt + draft``."""
         scoring_options: Dict[str, Any] = {"prompt_logprobs": 1}
-        if reuse_prompt_cache and prompt_len and draft_ids:
+        if reuse_prompt_cache and prompt_len and draft_len:
             # The final prompt position predicts the first draft token.
             # vLLM can reuse whole KV blocks before this position.
             scoring_options.update(
                 prompt_logprob_start=prompt_len - 1,
                 skip_reading_prefix_cache=False,
             )
-        params = self._greedy_params(max_tokens=1, **scoring_options)
-        outputs, elapsed_ms = self._timed_generate([{"prompt_token_ids": full_ids}], params)
-        req_out = outputs[0]
+        return self._greedy_params(max_tokens=1, **scoring_options)
 
+    def parse_verification(
+        self,
+        prompt_len: int,
+        draft_ids: Sequence[int],
+        req_out: Any,
+        max_new_tokens: int,
+    ) -> Tuple[int, Optional[int], List[int], bool]:
+        """Apply the rank-1 check to a finished scoring request.
+
+        Returns ``(accepted_count, bonus_token, validated_tokens, finished)``.
+        ``validated_tokens`` is the accepted prefix plus the greedy token at the
+        first mismatch (or after the full draft); ``finished`` means EOS or the
+        output limit was reached, so no continuation is needed.
+        """
         prompt_lps = getattr(req_out, "prompt_logprobs", None) or []
         accepted_count = 0
         mismatched_greedy: Optional[int] = None
@@ -269,7 +269,6 @@ class VLLMEngine(BaseLLMEngine):
                 mismatched_greedy = greedy_tok
                 break
 
-        accepted_tokens = draft_ids[:accepted_count]
         out_toks = req_out.outputs[0].token_ids
         bonus_raw: Optional[int]
         if accepted_count >= max_new_tokens:
@@ -282,9 +281,37 @@ class VLLMEngine(BaseLLMEngine):
         hit_eos = bonus_raw is None or bonus_raw in self.stop_token_ids
         bonus_token = None if hit_eos else bonus_raw
 
-        validated = list(accepted_tokens)
+        validated = [int(t) for t in draft_ids[:accepted_count]]
         if bonus_token is not None and len(validated) < max_new_tokens:
             validated.append(bonus_token)
+        finished = hit_eos or len(validated) >= max_new_tokens
+        return accepted_count, bonus_token, validated, finished
+
+    def verify_and_prefill_final(
+        self,
+        request_id: str,
+        history: Sequence[Dict[str, str]],
+        final_text: str,
+        draft_tokens: Sequence[Any],
+        max_new_tokens: int = 48,
+        *,
+        reuse_prompt_cache: bool = False,
+    ) -> Tuple[VerificationResult, ActiveSequenceState]:
+        if max_new_tokens < 1:
+            raise ValueError("max_new_tokens must be positive")
+        prompt_ids = self._format_prompt_ids(history, final_text)
+        all_draft_ids = [int(t) for t in draft_tokens]
+        draft_ids = all_draft_ids[:max_new_tokens]
+        full_ids = prompt_ids + draft_ids
+
+        prompt_len = len(prompt_ids)
+        params = self.verification_params(prompt_len, len(draft_ids), reuse_prompt_cache)
+        outputs, elapsed_ms = self._timed_generate([{"prompt_token_ids": full_ids}], params)
+        req_out = outputs[0]
+        accepted_count, bonus_token, validated, finished = self.parse_verification(
+            prompt_len, draft_ids, req_out, max_new_tokens,
+        )
+        accepted_tokens = draft_ids[:accepted_count]
 
         state = ActiveSequenceState(
             request_id=request_id,
@@ -295,7 +322,7 @@ class VLLMEngine(BaseLLMEngine):
                 context_ids=prompt_ids + validated,
                 max_new_tokens=max_new_tokens,
             ),
-            finished=hit_eos or len(validated) >= max_new_tokens,
+            finished=finished,
         )
         ver_res = VerificationResult(
             accepted_tokens=accepted_tokens,
