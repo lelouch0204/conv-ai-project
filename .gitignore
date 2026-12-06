@@ -6,3 +6,4 @@ results/slurm-*.err
 
 # Local backup of the original PredGen clone metadata.
 /.predgen-upstream-git/
+results/step4_mock*/
