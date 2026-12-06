@@ -1,3 +1,4 @@
+
 """Multi-user PredGen replay on one vLLM engine with a shared virtual clock.
 
 Every user turn is a PredGen state machine (wait, draft or interrupt mode, with
@@ -45,9 +46,9 @@ def parse_policy(name: str, default_eps: float) -> tuple[str, bool, float | None
                    finished ("change" is accepted as a short form when combined)
       gated[EPS]   while busy, each new partial drafts with probability EPS
     """
-    if name == "oracle":
-        # onchange drafting for pre-labelled stable prompts; unstable prompts
-        # wait (switched per turn by MultiUserReplay).
+    if name in ("oracle", "readiness"):
+        # onchange drafting. oracle: unstable prompts wait (switched per turn by
+        # MultiUserReplay). readiness: draft only on partials the classifier scores ready.
         return "interrupt", False, None, True
     rest = name
     prio = rest.startswith("prio")
@@ -215,8 +216,12 @@ class MultiUserReplay:
         self, engine: PredGenEngine, turns: list[Turn], settings: Settings,
         clock: Callable[[], float] = time.perf_counter,
         stable_prompts: set[str] | None = None,
+        readiness: dict[str, float] | None = None,
+        readiness_threshold: float = 0.5,
     ) -> None:
         self.engine = engine
+        self.readiness = readiness
+        self.readiness_threshold = readiness_threshold
         self.core = engine.llm.llm_engine
         self.turns = turns
         self.s = settings
@@ -242,6 +247,8 @@ class MultiUserReplay:
                     raise ValueError("oracle arm needs stability labels")
                 if _prompt_key(turn.prompt) not in stable_prompts:
                     turn.mode, turn.verify_on_change = "wait", False
+            if turn.policy == "readiness" and readiness is None:
+                raise ValueError("readiness arm needs readiness scores")
 
     # ---------------------------------------------------------------- requests
     def _submit(self, turn: Turn, kind: str, prompt_ids: list[int], params: Any,
@@ -303,6 +310,12 @@ class MultiUserReplay:
             turn.gate_skip = turn.gate_rng.random() >= turn.gate_eps
             turn.gate_skips += turn.gate_skip
         return not turn.gate_skip
+
+    def _ready(self, turn: Turn) -> bool:
+        """Readiness arm: draft/verify/extend only when the partial scores ready."""
+        if turn.policy != "readiness":
+            return True
+        return self.readiness.get(self._partial(turn), 0.0) >= self.readiness_threshold
 
     # ------------------------------------------------------------ transitions
     def _start_update(self, turn: Turn) -> None:
@@ -398,7 +411,7 @@ class MultiUserReplay:
                 self._interrupt(turn)
             if turn.req is None:  # draft mode waits for the running update
                 self._start_final(turn)
-        elif turn.req is None and self._gate_allows(turn):
+        elif turn.req is None and self._gate_allows(turn) and self._ready(turn):
             self._start_update(turn)
 
     def _route(self, turn: Turn, out: Any, t: float) -> None:
@@ -468,6 +481,8 @@ class MultiUserReplay:
             if (turn.verify_on_change and turn.candidate and turn.draft_finished
                     and self._partial(turn) == turn.last_partial):
                 return min(self.now + 0.05, turn.input_end)  # idle until a new word
+            if not self._ready(turn):
+                return min(self.now + 0.05, turn.input_end)  # not ready: check the next word
             return self.now
         if turn.phase == "listening":
             return turn.input_end
@@ -660,6 +675,11 @@ def main() -> int:
     parser.add_argument("--stability-labels", type=Path,
                         default=Path(__file__).with_name("stability_labels.json"),
                         help="Labels for the oracle arm (from PredGen.label_stability)")
+    parser.add_argument("--readiness-scores", type=Path,
+                        default=Path(__file__).with_name("readiness_scores_livekit.json"),
+                        help="Scores for the readiness arm (from PredGen.livekit_scores)")
+    parser.add_argument("--readiness-threshold", type=float, default=None,
+                        help="Default: the scores file's 'threshold' if it has one, else 0.5")
     parser.add_argument("--save-steps", action="store_true",
                         help="Also write every engine step to <output>.steps.jsonl")
     parser.add_argument("--priority-engine", action="store_true",
@@ -709,6 +729,13 @@ def main() -> int:
     stable = None
     if any("oracle" in arm.split("+") for arm in arms):
         stable = load_stable_prompts(args.stability_labels)
+    readiness = None
+    if any("readiness" in arm.split("+") for arm in arms):
+        scores_file = json.loads(args.readiness_scores.read_text())
+        readiness = scores_file["scores"]
+        if args.readiness_threshold is None:
+            args.readiness_threshold = scores_file.get("threshold", 0.5)
+        print(f"readiness: {args.readiness_scores} threshold {args.readiness_threshold}", flush=True)
     engine_kwargs = {}
     if args.priority_engine:
         engine_kwargs["scheduling_policy"] = "priority"
@@ -772,7 +799,9 @@ def main() -> int:
             for arm in sorted(arms, key=lambda a: a != "wait"):  # wait first: it is the reference
                 turns = schedule(load_key, n, arm.split("+"))
                 engine.reset_prefix_cache()
-                replay = MultiUserReplay(engine, turns, settings, stable_prompts=stable)
+                replay = MultiUserReplay(engine, turns, settings, stable_prompts=stable,
+                                         readiness=readiness,
+                                         readiness_threshold=args.readiness_threshold)
                 stats = {**replay.run(), **step_stats(replay.step_log)}
                 rows = [{**t.record(), load_key: n, "arm": arm} for t in turns]
                 if args.save_steps:
