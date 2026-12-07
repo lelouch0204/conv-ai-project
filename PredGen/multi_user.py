@@ -323,7 +323,7 @@ class MultiUserReplay:
             return True
         return self.readiness.get(self._partial(turn), 0.0) >= self.readiness_threshold
 
-      def _skip_final_verify(self, turn: Turn) -> bool:
+    def _skip_final_verify(self, turn: Turn) -> bool:
         if turn.policy not in ("skip", "readinessskip", "wordskip") or not turn.candidate:
             return False
         if turn.policy == "wordskip":
