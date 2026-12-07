@@ -1,4 +1,3 @@
-
 """Multi-user PredGen replay on one vLLM engine with a shared virtual clock.
 
 Every user turn is a PredGen state machine (wait, draft or interrupt mode, with
@@ -46,9 +45,11 @@ def parse_policy(name: str, default_eps: float) -> tuple[str, bool, float | None
                    finished ("change" is accepted as a short form when combined)
       gated[EPS]   while busy, each new partial drafts with probability EPS
     """
-    if name in ("oracle", "readiness"):
+    if name in ("oracle", "readiness", "skip", "readinessskip"):
         # onchange drafting. oracle: unstable prompts wait (switched per turn by
-        # MultiUserReplay). readiness: draft only on partials the classifier scores ready.
+        # MultiUserReplay). readiness: draft only on partials scored ready.
+        # skip: skip the final verify when the draft's partial scored not ready and
+        # the last intermediate verify accepted < half the draft.
         return "interrupt", False, None, True
     rest = name
     prio = rest.startswith("prio")
@@ -133,6 +134,8 @@ class Turn:
     draft_finished: bool = False      # draft already ends the answer (EOS/limit)
     verifies_skipped: int = 0         # redundant verifies avoided by onchange
     idle_ticks: int = 0               # ticks spent waiting for a new word
+    last_acceptance: float = 1.0      # fraction of draft kept at the last intermediate verify
+    final_verify_skipped: bool = False
 
     def record(self) -> dict:
         def ms(x):
@@ -150,6 +153,7 @@ class Turn:
             "drafted_tokens": self.drafted_tokens,
             "final_candidate_len": self.final_candidate_len,
             "final_accepted": self.final_accepted,
+            "final_verify_skipped": self.final_verify_skipped,
             "response_tokens": self.response,
         }
 
@@ -247,7 +251,7 @@ class MultiUserReplay:
                     raise ValueError("oracle arm needs stability labels")
                 if _prompt_key(turn.prompt) not in stable_prompts:
                     turn.mode, turn.verify_on_change = "wait", False
-            if turn.policy == "readiness" and readiness is None:
+            if turn.policy in ("readiness", "skip", "readinessskip") and readiness is None:
                 raise ValueError("readiness arm needs readiness scores")
 
     # ---------------------------------------------------------------- requests
@@ -313,9 +317,16 @@ class MultiUserReplay:
 
     def _ready(self, turn: Turn) -> bool:
         """Readiness arm: draft/verify/extend only when the partial scores ready."""
-        if turn.policy != "readiness":
+        if turn.policy not in ("readiness", "readinessskip"):
             return True
         return self.readiness.get(self._partial(turn), 0.0) >= self.readiness_threshold
+
+    def _skip_final_verify(self, turn: Turn) -> bool:
+        """Skip arms: the draft was built on a not-ready partial and was already falling apart."""
+        if turn.policy not in ("skip", "readinessskip") or not turn.candidate:
+            return False
+        not_ready = self.readiness.get(turn.last_partial or "", 0.0) < self.readiness_threshold
+        return not_ready and turn.last_acceptance < 0.5
 
     # ------------------------------------------------------------ transitions
     def _start_update(self, turn: Turn) -> None:
@@ -357,6 +368,9 @@ class MultiUserReplay:
         turn.final_start = self.now
         prompt_ids = self.engine._format_prompt_ids(self.history, turn.prompt)
         turn.final_candidate_len = len(turn.candidate)
+        if self._skip_final_verify(turn):
+            turn.final_verify_skipped = True
+            turn.candidate = []  # answer fresh, no verify
         if turn.candidate:
             draft = turn.candidate[: self.s.max_new_tokens]
             self._submit(turn, "final_verify", prompt_ids + draft,
@@ -458,6 +472,8 @@ class MultiUserReplay:
                 self._extend(turn, prompt_ids, prefix, budget_left, kind="final_gen")
             return
 
+        if turn.req_draft:
+            turn.last_acceptance = accepted / len(turn.req_draft)
         # Intermediate verify: same rules as PredGenEngine.update().
         stop = finished or budget_left <= 0 or turn.mode == "check"
         if not stop and turn.mode == "interrupt" and self.now >= turn.input_end:
@@ -607,6 +623,7 @@ def summarize_arm(rows: list[dict], wait_rows: dict[int, dict] | None, tokens_to
         "interrupted_blocks": sum(r["interrupted_blocks"] for r in rows),
         "gate_skips": sum(r["gate_skips"] for r in gated),
         "verifies_skipped": sum(r.get("verifies_skipped", 0) for r in rows),
+        "final_verify_skips": sum(r.get("final_verify_skipped", False) for r in rows),
     }
     by_mode: dict[str, list[float]] = {}
     for r in rows:
@@ -730,7 +747,7 @@ def main() -> int:
     if any("oracle" in arm.split("+") for arm in arms):
         stable = load_stable_prompts(args.stability_labels)
     readiness = None
-    if any("readiness" in arm.split("+") for arm in arms):
+    if any(name in ("readiness", "skip", "readinessskip") for arm in arms for name in arm.split("+")):
         scores_file = json.loads(args.readiness_scores.read_text())
         readiness = scores_file["scores"]
         if args.readiness_threshold is None:
