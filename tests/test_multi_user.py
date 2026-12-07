@@ -374,3 +374,44 @@ class TestOracle(unittest.TestCase):
         for t in turns:
             self.assertEqual(t.policy, "oracle")
             self.assertEqual(t.response, ref.reference(t.prompt))
+
+
+class TestMultiTurn(unittest.TestCase):
+    def test_mt_bench_loads_as_two_turn_conversations_with_history(self):
+        from PredGen.multi_user import load_mt_bench
+        convs = load_mt_bench(["dev", "held_out"])
+        self.assertEqual(len(convs), 80)
+        self.assertTrue(all(len(c) == 2 for c in convs))
+        first, second = convs[0]
+        self.assertFalse(first[1])                      # turn 1: no history
+        self.assertEqual([m["role"] for m in second[1]], ["user", "assistant"])
+
+    def test_history_is_in_the_prompt_and_outputs_stay_exact(self):
+        from PredGen.multi_user import conversation_schedule
+        llm = ConcurrentStub()
+        engine = PredGenEngine(llm=llm, sampling_params_cls=Params)
+        engine.tokens_to_text = lambda t: "Sure." if len(t) >= 2 else "Sure"
+        settings = Settings(start_seconds=0.5, initial_tokens=6, update_tokens=3,
+                            max_new_tokens=12)
+        hist = [{"role": "user", "content": PROMPTS[0]},
+                {"role": "assistant", "content": "an earlier answer"}]
+        convs = [[(PROMPTS[0], None), (PROMPTS[1], hist)],
+                 [(PROMPTS[2], None), (PROMPTS[3], hist)]]
+        for arrival, kw in (("poisson", {"rate_per_minute": 30.0}), ("closed", {"users": 1})):
+            for mode in ("wait", "onchange"):
+                turns = conversation_schedule(convs, [mode], settings, arrival=arrival,
+                                              gap_seconds=0.5, seed=2, **kw)
+                self.assertEqual(len(turns), 4)
+                self.assertGreater(turns[1].arrival, turns[0].input_end)  # turn 2 after turn 1
+                MultiUserReplay(engine, turns, settings, clock=FakeClock()).run()
+                for t in turns:
+                    history = [{"role": "system", "content": SYSTEM_MESSAGE}] + list(t.history or [])
+                    ids = engine._format_prompt_ids(history, t.prompt)
+                    ref = []
+                    for _ in range(settings.max_new_tokens):
+                        tok = next_token(ids + ref)
+                        if tok == 0:
+                            break
+                        ref.append(tok)
+                    self.assertEqual(t.response, ref, (arrival, mode, t.key))
+                    self.assertEqual(t.record()["history_messages"], len(t.history or []))

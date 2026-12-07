@@ -97,6 +97,7 @@ class Turn:
     arrival: float          # virtual seconds
     input_end: float
     phase: str = "pending"  # pending -> listening -> final -> done
+    history: list | None = None  # earlier messages of this conversation (no system)
     candidate: list[int] = field(default_factory=list)
     # In-flight request
     req: str | None = None
@@ -138,6 +139,7 @@ class Turn:
             return None if x is None else x * 1000
         return {
             "type": "turn", "key": self.key, "prompt_index": self.prompt_index,
+            "prompt_sha": _prompt_key(self.prompt), "history_messages": len(self.history or []),
             "user": self.user, "mode": self.mode, "policy": self.policy or self.mode,
             "gate_skips": self.gate_skips, "verifies_skipped": self.verifies_skipped,
             "arrival_s": self.arrival, "input_end_s": self.input_end,
@@ -210,6 +212,77 @@ def poisson_schedule(
     return turns
 
 
+def conversation_schedule(
+    conversations: list[list[tuple[str, list | None]]], modes: list[str], settings: Settings,
+    *, arrival: str, gap_seconds: float, seed: int, rate_per_minute: float | None = None,
+    users: int | None = None, stagger_seconds: float = 10.0,
+) -> list[Turn]:
+    """Schedule real multi-turn conversations (e.g. MT-Bench).
+
+    Each conversation is a list of (prompt, history) turns and belongs to one
+    user; a turn starts ``gap_seconds`` after the previous turn's speech ends.
+    ``arrival="poisson"``: conversations start as a Poisson process at
+    ``rate_per_minute``. ``arrival="closed"``: ``users`` users take
+    conversations round-robin, back to back.
+    """
+    rng = random.Random(seed)
+    cps = settings.chars_per_minute / 60
+    turns: list[Turn] = []
+    index = 0
+    if arrival == "poisson":
+        if not rate_per_minute or rate_per_minute <= 0:
+            raise ValueError("rate_per_minute must be > 0")
+        starts, t = [], 0.0
+        for c in range(len(conversations)):
+            if c:
+                t += rng.expovariate(rate_per_minute / 60)
+            starts.append(t)
+        owner = list(range(len(conversations)))
+    else:
+        if not users:
+            raise ValueError("users must be > 0")
+        next_start = [rng.uniform(0, stagger_seconds) for _ in range(users)]
+        starts, owner = [], []
+    for c, conv in enumerate(conversations):
+        if arrival == "poisson":
+            user, start = owner[c], starts[c]
+        else:
+            user = c % users
+            start = next_start[user]
+        t = start
+        for ti, (prompt, history) in enumerate(conv):
+            input_end = t + len(prompt) / cps
+            turns.append(Turn(
+                key=f"c{c}t{ti}-p{index}", prompt_index=index, prompt=prompt, user=user,
+                mode=modes[user % len(modes)], arrival=t, input_end=input_end,
+                history=history or None,
+            ))
+            index += 1
+            t = input_end + gap_seconds
+        if arrival != "poisson":
+            next_start[user] = t
+    return turns
+
+
+MT_BENCH_DIR = Path(__file__).resolve().parents[1] / "data" / "mt_bench"
+
+
+def load_mt_bench(splits: list[str]) -> list[list[tuple[str, list | None]]]:
+    """MT-Bench traces (from main's data/mt_bench) as conversations of
+    (final transcript, fixed history) turns, ordered by conversation and turn."""
+    by_conv: dict[str, list[dict]] = {}
+    for split in splits:
+        for line in (MT_BENCH_DIR / f"{split}.jsonl").open(encoding="utf-8"):
+            if line.strip():
+                r = json.loads(line)
+                by_conv.setdefault(r["conversation_id"], []).append(r)
+    convs = []
+    for cid in sorted(by_conv):
+        rows = sorted(by_conv[cid], key=lambda r: r["turn_id"])
+        convs.append([(r["final"]["text"], r["history"]) for r in rows])
+    return convs
+
+
 class MultiUserReplay:
     def __init__(
         self, engine: PredGenEngine, turns: list[Turn], settings: Settings,
@@ -278,6 +351,9 @@ class MultiUserReplay:
         words = turn.prompt[: int((self.now - turn.arrival) * self.cps)].split()
         return " ".join(words[:-1])
 
+    def _hist(self, turn: Turn) -> list:
+        return self.history + list(turn.history or [])
+
     # --------------------------------------------------------------- load gate
     def _update_busy(self) -> None:
         cutoff = self.now - self.s.gate_window_s
@@ -316,12 +392,12 @@ class MultiUserReplay:
                 return
             turn.verifies_skipped += 1
             turn.updates += 1
-            prompt_ids = self.engine._format_prompt_ids(self.history, partial)
+            prompt_ids = self.engine._format_prompt_ids(self._hist(turn), partial)
             self._extend(turn, prompt_ids, list(turn.candidate),
                          min(self.s.update_tokens, budget_left))
             return
         turn.last_partial = partial
-        prompt_ids = self.engine._format_prompt_ids(self.history, partial)
+        prompt_ids = self.engine._format_prompt_ids(self._hist(turn), partial)
         turn.updates += 1
         if turn.candidate:
             draft = turn.candidate[: self.s.max_new_tokens]
@@ -342,7 +418,7 @@ class MultiUserReplay:
     def _start_final(self, turn: Turn) -> None:
         turn.phase = "final"
         turn.final_start = self.now
-        prompt_ids = self.engine._format_prompt_ids(self.history, turn.prompt)
+        prompt_ids = self.engine._format_prompt_ids(self._hist(turn), turn.prompt)
         turn.final_candidate_len = len(turn.candidate)
         if turn.candidate:
             draft = turn.candidate[: self.s.max_new_tokens]
@@ -657,6 +733,9 @@ def main() -> int:
                         help="Poisson only: comma-separated conversation arrivals per minute")
     parser.add_argument("--turns-per-conversation", type=int, default=3,
                         help="Poisson only: consecutive prompts grouped into one conversation")
+    parser.add_argument("--dataset", choices=("lmsys", "mtbench"), default="lmsys")
+    parser.add_argument("--mt-splits", default="dev,held_out",
+                        help="MT-Bench splits from data/mt_bench (comma-separated)")
     parser.add_argument("--stability-labels", type=Path,
                         default=Path(__file__).with_name("stability_labels.json"),
                         help="Labels for the oracle arm (from PredGen.label_stability)")
@@ -699,12 +778,21 @@ def main() -> int:
     if "wait" not in arms:
         parser.error("--arms must include a plain wait arm as the baseline")
 
-    contents = PROMPT_RECORDS.read_bytes()
-    prompts = [row["prompt"] for row in json.loads(contents)["all_responses"]]
     cps = settings.chars_per_minute / 60
-    if args.max_input_seconds is not None:
-        prompts = [p for p in prompts if len(p) / cps <= args.max_input_seconds]
-    prompts = prompts[: args.limit]
+    conversations = None
+    if args.dataset == "mtbench":
+        conversations = load_mt_bench([x.strip() for x in args.mt_splits.split(",")])
+        if args.max_input_seconds is not None:  # keep conversations whole
+            conversations = [c for c in conversations
+                             if all(len(p) / cps <= args.max_input_seconds for p, _ in c)]
+        conversations = conversations[: args.limit]
+        prompts = [p for c in conversations for p, _ in c]
+    else:
+        contents = PROMPT_RECORDS.read_bytes()
+        prompts = [row["prompt"] for row in json.loads(contents)["all_responses"]]
+        if args.max_input_seconds is not None:
+            prompts = [p for p in prompts if len(p) / cps <= args.max_input_seconds]
+        prompts = prompts[: args.limit]
 
     stable = None
     if any("oracle" in arm.split("+") for arm in arms):
@@ -724,7 +812,9 @@ def main() -> int:
 
         save({"type": "config", **{k: str(v) if isinstance(v, Path) else v
                                    for k, v in vars(args).items()},
-              "prompt_count": len(prompts), "settings": vars(settings),
+              "prompt_count": len(prompts),
+              "conversation_count": len(conversations) if conversations else None,
+              "settings": vars(settings),
               "vllm_version": version("vllm")})
 
         # Warm every mode once on a short single-user schedule.
@@ -759,6 +849,14 @@ def main() -> int:
             loads = [("users", n) for n in users]
 
         def schedule(load_key, load, modes):
+            if conversations is not None:
+                return conversation_schedule(
+                    conversations, modes, settings,
+                    arrival="poisson" if load_key == "rate_per_min" else "closed",
+                    rate_per_minute=load if load_key == "rate_per_min" else None,
+                    users=load if load_key == "users" else None,
+                    gap_seconds=args.gap_seconds, stagger_seconds=args.stagger_seconds,
+                    seed=args.seed)
             if load_key == "users":
                 return build_schedule(prompts, load, modes, settings,
                                       gap_seconds=args.gap_seconds,

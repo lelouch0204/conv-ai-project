@@ -17,6 +17,7 @@
 #   ARRIVAL=poisson RATES=2,4,8 sbatch PredGen/run_multi_user.sbatch           # Poisson sweep
 #   ARRIVAL=poisson ARMS=wait,interrupt,gated0,gated0.25,gated0.5 sbatch PredGen/run_multi_user.sbatch
 #   ARRIVAL=poisson PRIORITY=1 ARMS=wait,interrupt,prio,priogated0.25 sbatch PredGen/run_multi_user.sbatch
+#   DATASET=mtbench ARRIVAL=poisson RATES=2,4,8 sbatch PredGen/run_multi_user.sbatch  # MT-Bench
 #   (also: GATE_MS, GATE_RESUME_MS, GATE_WINDOW_S, MAX_BATCHED_TOKENS)
 
 set -euo pipefail
@@ -38,10 +39,13 @@ GATE_RESUME_MS="${GATE_RESUME_MS:-}"
 GATE_WINDOW_S="${GATE_WINDOW_S:-0.5}"
 SAVE_STEPS="${SAVE_STEPS:-}"
 SEED="${SEED:-0}"
+DATASET="${DATASET:-lmsys}"        # lmsys | mtbench
+MT_SPLITS="${MT_SPLITS:-dev,held_out}"
+LABELS="${LABELS:-}"               # stability labels for the oracle arm
 TAG="$(date +%Y%m%d-%H%M%S)-${SLURM_JOB_ID:-local}"
 if [ "${ARRIVAL}" = "poisson" ]; then LOAD="poisson-r${RATES//,/-}"; else LOAD="u${USERS//,/-}"; fi
 GPU_TAG="$(nvidia-smi --query-gpu=name --format=csv,noheader | head -1 | tr -cs 'A-Za-z0-9' '_' | sed 's/_$//')"
-OUT="PredGen/multi-${GPU_TAG}-${LOAD}-s${SEED}${PRIORITY:+-prio}${MAX_BATCHED_TOKENS:+-b$MAX_BATCHED_TOKENS}${LIMIT:+-n$LIMIT}-${TAG}.jsonl"
+OUT="PredGen/multi-${GPU_TAG}-${DATASET}-${LOAD}-s${SEED}${PRIORITY:+-prio}${MAX_BATCHED_TOKENS:+-b$MAX_BATCHED_TOKENS}${LIMIT:+-n$LIMIT}-${TAG}.jsonl"
 
 module load uv
 export HF_HOME="${HF_HOME:-$HOME/scratch/.cache/huggingface}"
@@ -55,6 +59,7 @@ uv run --no-sync python -m PredGen.multi_user \
   --model "${MODEL}" \
   --users "${USERS}" \
   --arms "${ARMS}" \
+  --dataset "${DATASET}" --mt-splits "${MT_SPLITS}" ${LABELS:+--stability-labels "$LABELS"} \
   --seed "${SEED}" --arrival "${ARRIVAL}" --rates "${RATES}" --turns-per-conversation "${TURNS_PER_CONV}" \
   ${GATE_MS:+--gate-ms "$GATE_MS"} ${GATE_RESUME_MS:+--gate-resume-ms "$GATE_RESUME_MS"} \
   --gate-window-s "${GATE_WINDOW_S}" \

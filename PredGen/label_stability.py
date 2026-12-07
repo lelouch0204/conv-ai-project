@@ -1,5 +1,6 @@
 """Pre-label LMSYS prompts as stable (drafting helps) or unstable, from the
-single-user wait vs interrupt run. Used by the multi-user "oracle" arm.
+single-user wait vs interrupt run (benchmark_lmsys output, or a one-user
+multi_user run with arms wait,interrupt). Used by the multi-user "oracle" arm.
 
 stable = interrupt-mode drafting saved more than --min-saved-ms of TTFS against
 waiting, with one user on the GPU. This is an oracle (it uses outcomes), meant to
@@ -33,8 +34,8 @@ def main() -> int:
     args = parser.parse_args()
 
     seen: dict[str, dict] = {}
-    for line in args.single_user_run.open():
-        r = json.loads(line)
+    rows = [json.loads(line) for line in args.single_user_run.open() if line.strip()]
+    for r in rows:  # single-user benchmark_lmsys output
         if r.get("type") != "pair":
             continue
         w, d = r["wait"]["ttfs_ms"], r["interrupt"]["ttfs_ms"]
@@ -42,6 +43,19 @@ def main() -> int:
         entry["indices"].append(r["index"])
         if w is not None and d is not None:
             entry["saved"].append(w - d)
+    # multi_user output with one user (e.g. --dataset mtbench --users 1
+    # --arms wait,interrupt): pair turns by key across the two arms
+    turns = [r for r in rows if r.get("type") == "turn" and "prompt_sha" in r]
+    by_arm = {arm: {r["key"]: r for r in turns if r.get("policy", r["mode"]) == arm}
+              for arm in ("wait", "interrupt")}
+    for key, w_row in by_arm["wait"].items():
+        d_row = by_arm["interrupt"].get(key)
+        if d_row is None:
+            continue
+        entry = seen.setdefault(w_row["prompt_sha"], {"indices": [], "saved": []})
+        entry["indices"].append(w_row["prompt_index"])
+        if w_row["ttfs_ms"] is not None and d_row["ttfs_ms"] is not None:
+            entry["saved"].append(w_row["ttfs_ms"] - d_row["ttfs_ms"])
     labels = {}
     for key, e in seen.items():  # duplicate prompts: average their savings
         saved = sum(e["saved"]) / len(e["saved"]) if e["saved"] else None
