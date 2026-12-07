@@ -32,6 +32,8 @@ from typing import Any, Callable
 from PredGen.vllm_predgen import MODES, SYSTEM_MESSAGE, PredGenEngine
 
 ALL_MODES = MODES + ("check",)
+SKIP_TAILS = {"a", "an", "the", "for", "in", "of", "on", "to", "with", "at", "by", "from"}
+
 
 
 def parse_policy(name: str, default_eps: float) -> tuple[str, bool, float | None, bool]:
@@ -45,7 +47,7 @@ def parse_policy(name: str, default_eps: float) -> tuple[str, bool, float | None
                    finished ("change" is accepted as a short form when combined)
       gated[EPS]   while busy, each new partial drafts with probability EPS
     """
-    if name in ("oracle", "readiness", "skip", "readinessskip"):
+    if name in ("oracle", "readiness", "skip", "readinessskip", "wordskip"):
         # onchange drafting. oracle: unstable prompts wait (switched per turn by
         # MultiUserReplay). readiness: draft only on partials scored ready.
         # skip: skip the final verify when the draft's partial scored not ready and
@@ -321,11 +323,14 @@ class MultiUserReplay:
             return True
         return self.readiness.get(self._partial(turn), 0.0) >= self.readiness_threshold
 
-    def _skip_final_verify(self, turn: Turn) -> bool:
-        """Skip arms: the draft was built on a not-ready partial and was already falling apart."""
-        if turn.policy not in ("skip", "readinessskip") or not turn.candidate:
+      def _skip_final_verify(self, turn: Turn) -> bool:
+        if turn.policy not in ("skip", "readinessskip", "wordskip") or not turn.candidate:
             return False
-        not_ready = self.readiness.get(turn.last_partial or "", 0.0) < self.readiness_threshold
+        if turn.policy == "wordskip":
+            words = (turn.last_partial or "").split()
+            not_ready = bool(words) and words[-1].strip(".,?!;:").lower() in SKIP_TAILS
+        else:
+            not_ready = self.readiness.get(turn.last_partial or "", 0.0) < self.readiness_threshold
         return not_ready and turn.last_acceptance < 0.5
 
     # ------------------------------------------------------------ transitions
