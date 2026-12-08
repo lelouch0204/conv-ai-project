@@ -14,8 +14,18 @@ import time
 from pathlib import Path
 
 REPO, REVISION = "livekit/turn-detector", "v1.2.2-en"
+# only what the worker needs: the INT8 ONNX model, the tokenizer and the thresholds
+FILES = ["onnx/model_q8.onnx", "languages.json", "*.json", "*.txt", "*.model"]
 _session = None
 _tok = None
+
+
+def download() -> str:
+    """Fetch the model into the Hugging Face cache (HF_HOME) if it isn't there yet,
+    like vLLM does for Qwen. Call once in the main process before starting the
+    workers, which then load from the cache without touching the network."""
+    from huggingface_hub import snapshot_download
+    return snapshot_download(REPO, revision=REVISION, allow_patterns=FILES)
 
 
 def english_threshold() -> float:

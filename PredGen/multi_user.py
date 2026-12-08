@@ -967,6 +967,7 @@ def main() -> int:
         import multiprocessing
         from concurrent.futures import ProcessPoolExecutor
         from PredGen import livekit_worker
+        print(f"readiness: LiveKit model at {livekit_worker.download()}", flush=True)
         readiness_fn = livekit_worker.score
         pool = ProcessPoolExecutor(args.readiness_workers,
                                    mp_context=multiprocessing.get_context("spawn"),
