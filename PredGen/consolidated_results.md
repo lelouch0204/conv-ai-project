@@ -78,6 +78,63 @@ So **our whole load range sits at or below the main repo's "light" level.** Thei
 - **The oracle** keeps about −15 to −19% at every rate. Choosing *which* turns draft is the lever that survives load.
 - **The per-turn median is still a loss at 8/min for every arm** (+12 to +38 ms). In the oracle, the non-drafting turns still pay for the stable turns' drafting.
 
+### Multi-user, H100, fp16: our code, run and audited by Vedant (jobs 7493489–92)
+Vedant ran round 3 on `coe-gpu` H100s from commit `0cf611e` and audited it independently. Report: `ABHISHEK_H100_EXPERIMENT_REPORT.md` on `origin/abhishek-branch`. Raw files: `results/pace_ice/abhishek_h100_20261202/`.
+- **Setup:** rates 1/4/8/16 conv/min (0.05–0.8 turns/s). Arms `wait`, `priochange`, `changegated0.25`, `oracle`. Relative gate calibrated to the H100's 5.8 ms one-user step (fires at ~6.9 ms, resumes at ~6.3 ms).
+
+**Mean TTFS** (ms) on the cohort whose first sentence matches across all arms:
+
+| rate | wait | priochange | changegated0.25 | oracle |
+|---|---|---|---|---|
+| 1/min | 116 | 87 (−24.5%) | 94 (−18.6%) | 83 (−28.2%) |
+| 4/min | 117 | 95 (−18.8%) | 91 (−21.8%) | 89 (−24.1%) |
+| 8/min | 118 | 98 (−17.2%) | 101 (−14.1%) | 89 (−24.7%) |
+| 16/min | 121 | 99 (−18.3%) | 98 (−18.6%) | 95 (−21.1%) |
+
+- **The H100 is not saturated at these rates.** `wait` stays at 116–121 ms throughout. Drafting keeps a ~17–25% gain at every rate, unlike the RTX 6000, whose steps are 5× slower.
+- **Per turn, the gain is lopsided:** the median paired saving is about 0 to −7 ms for `priochange` and `changegated` from rate 4 up (e.g. rate 8 `priochange`: 30 wins / 13 ties / 46 losses). The oracle keeps a positive or ~0 median.
+- **The gate adds nothing consistent,** and it worsens p99 at rate 8 (464 vs 291 ms). It was active for only 1.5–5.6% of ticks.
+- **Correctness:** 121 of 1,152 full responses differ from wait (10.5%, fp16, `VLLM_BATCH_INVARIANT=0`). 3 first-sentence mismatches, all on one prompt (`c24-p72`) at rate 1.
+- **Rating B.** One seed; the audit reproduced all numbers; there's no plain `interrupt` or `onchange` arm, so priority and onchange can't be separated.
+
+### MT-Bench, H100, fp16, our replay (jobs 7493555, 7493603–06)
+- **Data:** main's MT-Bench traces: 69 two-turn conversations after the ≤ 60 s filter, so 138 turns per arm. Turn 2 carries its fixed history (user turn 1 + GPT-4 answer).
+- **Setup:** `coe-gpu`, gate 7.0 / 6.3 ms (one-user step 5.8–6.1 ms).
+
+**Single user (7493555):** wait 156 → interrupt 104 ms (**−33%**), W/T/L 60/32/37. 22 full and 2 first-sentence mismatches.
+
+**Poisson** (mean TTFS change vs `wait`, per-turn median in brackets):
+
+| rate | wait (ms) | interrupt | onchange | priochange | changegated0.25 |
+|---|---|---|---|---|---|
+| 4/min | 165 | −29.3% (−0) | −31.9% (−3) | −32.3% (−5) | −31.9% (−5) |
+| 8/min | 161 | −21.7% (−1) | −24.7% (−4) | −20.7% (−4) | −30.7% (−6) |
+| 16/min | 164 | −23.6% (**+4**) | −30.1% (−2) | −23.5% (−3) | −21.2% (−2) |
+| 32/min | 166 | −15.4% (**+8**) | −21.1% (−4) | −23.2% (−2) | −27.1% (−4) |
+
+- **Faithful PredGen degrades with load** on MT-Bench: −29% → −15%, and from 16/min its median turn is slower than `wait`.
+- **`onchange` holds up better** (−32% → −21%) and keeps a negative per-turn median at every rate. Priority and the gate move results by a few points in either direction, which is noise-level with one seed. The gate barely fired (busy ≤ 2% of ticks).
+- **The H100 still isn't saturated:** `wait` stays at 161–166 ms. The degradation comes from drafting load alone. Faithful PredGen's gate-busy fraction reached 0.28–0.35, against ≤ 0.06 for the others.
+- **Turn 2 (with history) gains less** under faithful PredGen at high load: −7 ms vs −26 ms for turn 1 at 32/min. `onchange` keeps both (−32 / −38).
+
+**The re-verify loop, measured from the step logs:**
+
+| rate | verify GPU-steps, interrupt | verify GPU-steps, onchange | verify share of draft steps (interrupt / onchange) |
+|---|---|---|---|
+| 4–32/min | 56–63k | 4–6k (**~90% fewer**) | 30–33% / 3–4% |
+
+- Faithful PredGen did 138–194 updates per turn, against 97–105 for `onchange`, which skipped 11–12k verifies per arm.
+- **The waste is re-verifying unchanged transcripts,** not the 256-token cap. Only 0.4–0.7% of verifies were at 256 tokens. MT-Bench drafts are longer than LMSYS ones (mostly 31–100 tokens), so each redundant verify costs more.
+- Accepted tokens at the final verify are the same or slightly higher with `onchange` (15.6–16.7 vs 14.3–15.5).
+
+**Oracle labels:** [stability_labels_mtbench_h100.json](stability_labels_mtbench_h100.json), with 57 of 138 turns stable (mean saving 106 ms when alone). These are H100-specific and in-sample.
+
+**Reliability B:**
+- one seed;
+- 15–29 full and 0–4 first-sentence mismatches per arm (fp16);
+- stalls of up to ~2 s in some drafting arms (e.g. interrupt and priochange at 8/min);
+- no oracle arm yet.
+
 **Our known issues:**
 - **Stalls of 0.2–1.4 s** appear on the RTX 6000 even with 8 CPUs, also in the wait arm. Cause open. The L40S shows far fewer.
 - **One seed, 96 turns per arm.** Differences of a few percent between policies are within noise.
@@ -164,7 +221,23 @@ Changes are mean TTFS vs `no_draft`, paired on the same turns. **Rating B.**
 - **Light: rating B.** First-answer-segment mismatches are 0, so TTFS is valid.
 - **Intermediate and heavy: rating X.** `no_draft` TTFS is **18–33 seconds**. With 2048-token answers and an 8-slot batch cap, the queue explodes, so these runs measure queueing collapse, not drafting. Tasks report `FAILED` because the output checks failed (fp16 late forks).
 
-### 3g. Older pilots (Nov 21, 6–12-turn dev sets)
+### 3g. H100, bf16, 2× load, MT-Bench dev, 8 policies (Nandan, `presentation_results/mtbench_all8_h100`, commit 3933d23)
+80 turns (8 warm-up, so 72 measured). Paired outputs validated (0/1680 mismatches). Greedy reference not checked.
+
+| policy | light 0.5 rps | intermediate 3.2 | heavy 8.4 |
+|---|---|---|---|
+| no_draft (ms) | 383 | 420 | 427 |
+| fixed_interval | **−21.4%** | **+49.3%** | **+59.9%** |
+| stability_skip | −1.4% | +47.0% | +59.3% |
+| load_reuse_adaptive | −17.5% | **−12.5%** | **−9.4%** |
+| lease_backoff | −10.3% | −7.1% | −6.2% |
+| prob_probation | −9.0% | −3.4% | +8.1% |
+| gdsf_utility | −3.9% | −3.0% | −3.8% |
+| arc_shadow | −13.8% | −7.6% | −6.1% |
+
+**Rating B,** with the same engine caveats as 3a. `load_reuse_adaptive` is the most robust policy on MT-Bench under load. The pattern matches LMSYS: `fixed_interval` helps at light load and hurts badly above it.
+
+### 3h. Older pilots (Nov 21, 6–12-turn dev sets)
 `fix/baseline-correctness-and-load-reuse` and `Venkatesan/validation`: H100/RTX pilots and noise floor (bf16 has 26 reference mismatches, fp32 has 0). **Superseded.** Useful only for the finding that bf16 without batch invariance isn't exact.
 
 ---
@@ -187,8 +260,11 @@ Changes are mean TTFS vs `no_draft`, paired on the same turns. **Rating B.**
 |---|---|---|---|---|
 | 1 | ~~Round 3 policy, rate 8~~ | RTX 6000 | 7490568, **done** | completes the RTX policy curve |
 | 2 | Round 3 policy, rates 2/4/8/16 (gate 24/22 ms) | L40S | 7491397–7491400, queued | policy curve on a 1.5× faster GPU |
-| 3 | 4 H100 jobs | H100 | 7491836–7491839, queued | **check whether these are the policy or baseline loop**; the other loop still needs submitting |
-| 4 | Faithful baseline (`wait`, `interrupt`, `onchange`), rates 4/8/16/32 | H100 | submit if not in #3 | without it, H100 policy results have no PredGen reference |
+| 3 | ~~H100 LMSYS policy sweep~~ | H100 | **done by Vedant** (7493489–92) | your queued `ice-gpu` H100 jobs 7491836–39 now duplicate it, unless they're the baseline loop; cancel if duplicates |
+| 3b | ~~MT-Bench Poisson, 5 arms, rates 4/8/16/32~~ | H100 (`coe-gpu`) | 7493603–06, **done** | faithful PredGen drops to −15%; `onchange` holds −21%; ~90% fewer verify steps |
+| 3c | ~~MT-Bench single-user labels~~ | H100 (`coe-gpu`) | 7493555, **done** | 57/138 stable → `stability_labels_mtbench_h100.json` |
+| 3d | MT-Bench oracle arm, rates 4/8/16/32 (+ higher, e.g. 64, to reach saturation) | H100 (`coe-gpu`) | to submit | best case for selective drafting on multi-turn data |
+| 4 | Faithful baseline (`wait`, `interrupt`, `onchange`) on LMSYS, rates 4/8/16/32 (go higher: the H100 isn't saturated at 16/min) | H100 | to submit | Vedant's sweep has no `interrupt`/`onchange` arm; also needs higher load to reach contention |
 | 5 | Single-user LMSYS wait vs interrupt | H100 | to submit | single-user gain on a fast GPU, and checks the oracle labels transfer |
 | 6 | Prefix-cache probe | H100 (and L40S) | to submit, 10 min | block size with FlashAttention (likely 16, not 64) |
 | 7 | Faithful baseline (`interrupt`, `onchange`) | L40S | **gap, recommended** | L40S has a policy run but no faithful PredGen reference |
