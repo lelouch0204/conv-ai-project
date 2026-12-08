@@ -5,7 +5,7 @@
 #SBATCH --error=PredGen/slurm-multi-%j.out
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
-#SBATCH --cpus-per-task=4
+#SBATCH --cpus-per-task=16
 #SBATCH --mem=32G
 #SBATCH --gres=gpu:rtx_6000:1
 #SBATCH --time=02:00:00
@@ -60,6 +60,8 @@ uv run --no-sync python -m PredGen.multi_user \
   --users "${USERS}" \
   --arms "${ARMS}" \
   --dataset "${DATASET}" --mt-splits "${MT_SPLITS}" ${LABELS:+--stability-labels "$LABELS"} \
+  --readiness-workers "${READINESS_WORKERS:-6}" --readiness-threads "${READINESS_THREADS:-2}" \
+  ${READINESS_THRESHOLD:+--readiness-threshold "$READINESS_THRESHOLD"} \
   --seed "${SEED}" --arrival "${ARRIVAL}" --rates "${RATES}" --turns-per-conversation "${TURNS_PER_CONV}" \
   ${GATE_MS:+--gate-ms "$GATE_MS"} ${GATE_RESUME_MS:+--gate-resume-ms "$GATE_RESUME_MS"} \
   --gate-window-s "${GATE_WINDOW_S}" \

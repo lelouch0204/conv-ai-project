@@ -1,3 +1,4 @@
+
 """Multi-user PredGen replay: outputs stay greedy-exact under concurrency."""
 
 from __future__ import annotations
@@ -415,3 +416,98 @@ class TestMultiTurn(unittest.TestCase):
                         ref.append(tok)
                     self.assertEqual(t.response, ref, (arrival, mode, t.key))
                     self.assertEqual(t.record()["history_messages"], len(t.history or []))
+
+
+class FakeScorer:
+    """Stands in for the LiveKit worker pool: fixed scores and a fixed CPU service time."""
+
+    def __init__(self, score, service_ms=20.0):
+        self.score, self.service_ms, self.calls = score, service_ms, []
+
+    def submit(self, fn, text):
+        from concurrent.futures import Future
+        future = Future()
+        future.set_result(fn(text))
+        return future
+
+    def fn(self, text):
+        import time
+        self.calls.append(text)
+        return self.score(text), self.service_ms, time.time()
+
+
+class TestLiveReadiness(unittest.TestCase):
+    def _run(self, scorer, workers=4, prompts=PROMPTS[:2]):
+        llm = ConcurrentStub()
+        engine = PredGenEngine(llm=llm, sampling_params_cls=Params)
+        engine.tokens_to_text = lambda t: "Sure." if len(t) >= 2 else "Sure"
+        settings = Settings(start_seconds=0.5, initial_tokens=6, update_tokens=3, max_new_tokens=12)
+        turns = build_schedule(prompts, len(prompts), ["readiness"], settings,
+                               gap_seconds=0.5, stagger_seconds=0.2, seed=1)
+        replay = MultiUserReplay(engine, turns, settings, clock=FakeClock(),
+                                 readiness_fn=scorer.fn, readiness_pool=scorer,
+                                 readiness_workers=workers, readiness_threshold=0.5)
+        replay.run()
+        ref = TestMultiUser("run")
+        ref.engine, ref.settings = engine, settings
+        for t in turns:
+            self.assertEqual(t.response, ref.reference(t.prompt))  # never changes the answer
+        return replay, {t.prompt: t for t in turns}
+
+    def test_drafts_only_on_partials_scored_ready(self):
+        scorer = FakeScorer(lambda text: 0.9 if text.startswith("one") else 0.1)
+        _, by_prompt = self._run(scorer)
+        self.assertGreater(by_prompt[PROMPTS[0]].updates, 0)
+        self.assertEqual(by_prompt[PROMPTS[1]].updates, 0)
+
+    def test_every_partial_is_scored_and_logged_on_the_virtual_clock(self):
+        scorer = FakeScorer(lambda text: 0.9, service_ms=300)
+        replay, _ = self._run(scorer)
+        self.assertEqual(len(replay.readiness_log), len(scorer.calls))
+        for e in replay.readiness_log:
+            self.assertAlmostEqual((e["done_s"] - e["start_s"]) * 1000, 300, places=6)
+            if e["applied_s"] is not None:
+                self.assertGreaterEqual(e["applied_s"], e["done_s"])  # never acted on early
+
+    def test_queue_wait_appears_only_when_workers_are_short(self):
+        slow, _ = self._run(FakeScorer(lambda text: 0.9, service_ms=2000), workers=1)
+        self.assertGreater(max(e["queue_ms"] for e in slow.readiness_log), 0)
+        fast, _ = self._run(FakeScorer(lambda text: 0.9, service_ms=5), workers=8)
+        self.assertEqual(max(e["queue_ms"] for e in fast.readiness_log), 0)
+
+    def test_final_answer_never_waits_for_a_score(self):
+        scorer = FakeScorer(lambda text: 0.9, service_ms=60_000)  # scores never come back in time
+        _, by_prompt = self._run(scorer)
+        for t in by_prompt.values():
+            self.assertEqual(t.updates, 0)  # default: no draft without a score
+            self.assertLess(t.final_start - t.input_end, 0.1)
+
+    def test_readiness_arm_requires_a_pool(self):
+        engine = PredGenEngine(llm=ConcurrentStub(), sampling_params_cls=Params)
+        settings = Settings()
+        turns = build_schedule(PROMPTS[:1], 1, ["readiness"], settings,
+                               gap_seconds=0.5, stagger_seconds=0.2, seed=1)
+        with self.assertRaises(ValueError):
+            MultiUserReplay(engine, turns, settings, clock=FakeClock())
+
+
+class TestWordSkip(unittest.TestCase):
+    def test_wordskip_uses_the_word_list_and_never_changes_the_answer(self):
+        llm = ConcurrentStub()
+        engine = PredGenEngine(llm=llm, sampling_params_cls=Params)
+        engine.tokens_to_text = lambda t: "Sure." if len(t) >= 2 else "Sure"
+        settings = Settings(start_seconds=0.5, initial_tokens=6, update_tokens=3, max_new_tokens=12)
+        turns = build_schedule(PROMPTS[:2], 2, ["wordskip"], settings,
+                               gap_seconds=0.5, stagger_seconds=0.2, seed=1)
+        replay = MultiUserReplay(engine, turns, settings, clock=FakeClock())  # no scores needed
+        replay.run()
+        ref = TestMultiUser("run")
+        ref.engine, ref.settings = engine, settings
+        for t in turns:
+            self.assertEqual(t.response, ref.reference(t.prompt))
+        for partial, expect in (("book a table for", True), ("book a table for two", False)):
+            turn = build_schedule(PROMPTS[:1], 1, ["wordskip"], settings,
+                                  gap_seconds=0.5, stagger_seconds=0.2, seed=1)[0]
+            replay = MultiUserReplay(engine, [turn], settings, clock=FakeClock())
+            turn.candidate, turn.last_partial, turn.last_acceptance = [1, 2], partial, 0.2
+            self.assertEqual(replay._skip_final_verify(turn), expect)

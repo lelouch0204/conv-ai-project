@@ -18,12 +18,15 @@ sees the same offered load.
 from __future__ import annotations
 
 import argparse
+from collections import deque
+import heapq
 from dataclasses import dataclass, field
 from importlib.metadata import version
 import json
 import math
 from pathlib import Path
 import random
+import re
 from statistics import mean, median
 import time
 from types import SimpleNamespace
@@ -32,8 +35,8 @@ from typing import Any, Callable
 from PredGen.vllm_predgen import MODES, SYSTEM_MESSAGE, PredGenEngine
 
 ALL_MODES = MODES + ("check",)
+# wordskip arm: the partial counts as unfinished if it ends on one of these words
 SKIP_TAILS = {"a", "an", "the", "for", "in", "of", "on", "to", "with", "at", "by", "from"}
-
 
 
 def parse_policy(name: str, default_eps: float) -> tuple[str, bool, float | None, bool]:
@@ -47,11 +50,12 @@ def parse_policy(name: str, default_eps: float) -> tuple[str, bool, float | None
                    finished ("change" is accepted as a short form when combined)
       gated[EPS]   while busy, each new partial drafts with probability EPS
     """
-    if name in ("oracle", "readiness", "skip", "readinessskip", "wordskip"):
+    if name in ("oracle", "readiness", "wordskip"):
         # onchange drafting. oracle: unstable prompts wait (switched per turn by
-        # MultiUserReplay). readiness: draft only on partials scored ready.
-        # skip: skip the final verify when the draft's partial scored not ready and
-        # the last intermediate verify accepted < half the draft.
+        # MultiUserReplay). readiness: draft only once LiveKit, run live on CPU
+        # workers, has scored the current partial as ready. wordskip: skip the final
+        # verify when the draft's partial ends on a SKIP_TAILS word and the last
+        # intermediate verify accepted < half the draft.
         return "interrupt", False, None, True
     rest = name
     prio = rest.startswith("prio")
@@ -137,8 +141,16 @@ class Turn:
     draft_finished: bool = False      # draft already ends the answer (EOS/limit)
     verifies_skipped: int = 0         # redundant verifies avoided by onchange
     idle_ticks: int = 0               # ticks spent waiting for a new word
+    verifies: int = 0                 # intermediate verify requests sent while speaking
+    extends: int = 0                  # draft extend requests sent while speaking
     last_acceptance: float = 1.0      # fraction of draft kept at the last intermediate verify
     final_verify_skipped: bool = False
+    # readiness arm: decision from the newest score that has come back (default: don't draft)
+    ready: bool = False
+    scored_partial: str | None = None  # last partial sent to the scorer
+    score_seq: int = 0
+    applied_seq: int = -1
+    word_times: list[float] | None = None
 
     def record(self) -> dict:
         def ms(x):
@@ -158,6 +170,8 @@ class Turn:
             "final_candidate_len": self.final_candidate_len,
             "final_accepted": self.final_accepted,
             "final_verify_skipped": self.final_verify_skipped,
+            "verifies": self.verifies, "extends": self.extends,
+            "final_verified": self.final_candidate_len > 0 and not self.final_verify_skipped,
             "response_tokens": self.response,
         }
 
@@ -295,12 +309,21 @@ class MultiUserReplay:
         self, engine: PredGenEngine, turns: list[Turn], settings: Settings,
         clock: Callable[[], float] = time.perf_counter,
         stable_prompts: set[str] | None = None,
-        readiness: dict[str, float] | None = None,
+        readiness_fn: Callable[[str], tuple[float, float, float]] | None = None,
+        readiness_pool: Any = None,
+        readiness_workers: int = 1,
         readiness_threshold: float = 0.5,
     ) -> None:
         self.engine = engine
-        self.readiness = readiness
+        # readiness_fn(text) -> (score, service_ms, start wall time), run on readiness_pool
+        self.readiness_fn = readiness_fn
+        self.readiness_pool = readiness_pool
         self.readiness_threshold = readiness_threshold
+        self.worker_free = [0.0] * readiness_workers  # virtual time each CPU worker is free
+        self.score_queue: deque = deque()   # submitted, result not collected yet (FIFO)
+        self.scheduled: list = []           # heap of (virtual done time, n, request)
+        self.n_scheduled = 0
+        self.readiness_log: list[dict] = []
         self.core = engine.llm.llm_engine
         self.turns = turns
         self.s = settings
@@ -326,8 +349,8 @@ class MultiUserReplay:
                     raise ValueError("oracle arm needs stability labels")
                 if _prompt_key(turn.prompt) not in stable_prompts:
                     turn.mode, turn.verify_on_change = "wait", False
-            if turn.policy in ("readiness", "skip", "readinessskip") and readiness is None:
-                raise ValueError("readiness arm needs readiness scores")
+            if turn.policy == "readiness" and readiness_pool is None:
+                raise ValueError("readiness arm needs a LiveKit worker pool")
 
     # ---------------------------------------------------------------- requests
     def _submit(self, turn: Turn, kind: str, prompt_ids: list[int], params: Any,
@@ -394,20 +417,84 @@ class MultiUserReplay:
         return not turn.gate_skip
 
     def _ready(self, turn: Turn) -> bool:
-        """Readiness arm: draft/verify/extend only when the partial scores ready."""
-        if turn.policy not in ("readiness", "readinessskip"):
+        """Readiness arm: draft/verify/extend only on the latest score that has come back."""
+        if turn.policy != "readiness":
             return True
-        return self.readiness.get(self._partial(turn), 0.0) >= self.readiness_threshold
+        return turn.ready
 
     def _skip_final_verify(self, turn: Turn) -> bool:
-        if turn.policy not in ("skip", "readinessskip", "wordskip") or not turn.candidate:
+        """wordskip: the draft's partial ends mid-phrase and was already falling apart."""
+        if turn.policy != "wordskip" or not turn.candidate:
             return False
-        if turn.policy == "wordskip":
-            words = (turn.last_partial or "").split()
-            not_ready = bool(words) and words[-1].strip(".,?!;:").lower() in SKIP_TAILS
-        else:
-            not_ready = self.readiness.get(turn.last_partial or "", 0.0) < self.readiness_threshold
+        words = (turn.last_partial or "").split()
+        not_ready = bool(words) and words[-1].strip(".,?!;:").lower() in SKIP_TAILS
         return not_ready and turn.last_acceptance < 0.5
+
+    # ------------------------------------------------- live readiness scoring
+    def _next_word_time(self, turn: Turn) -> float:
+        """Virtual time at which this turn's partial next gains a word."""
+        if turn.word_times is None:
+            starts = [m.start() for m in re.finditer(r"\S+", turn.prompt)]
+            # _partial drops the word being typed, so word i joins once word i+1 starts
+            turn.word_times = [turn.arrival + (c + 1) / self.cps + 1e-6 for c in starts[1:]]
+        for t in turn.word_times:
+            if t > self.now:
+                return min(t, turn.input_end)
+        return turn.input_end
+
+    def _submit_scores(self, active: list[Turn]) -> None:
+        """Send every new partial of a speaking readiness turn to the CPU workers."""
+        for turn in active:
+            if turn.policy != "readiness" or not turn.arrival <= self.now < turn.input_end:
+                continue
+            partial = self._partial(turn)
+            if partial and partial != turn.scored_partial:
+                turn.scored_partial = partial
+                self.score_queue.append({
+                    "turn": turn, "partial": partial, "seq": turn.score_seq,
+                    "submit_v": self.now, "submit_wall": time.time(),
+                    "future": self.readiness_pool.submit(self.readiness_fn, partial)})
+                turn.score_seq += 1
+
+    def _collect_scores(self, block: bool) -> None:
+        """Stamp finished calls with when they become available, in submission order.
+
+        A call starts when its partial arrived or when the earliest CPU worker
+        frees up (queue wait), whichever is later, and is available after its
+        measured latency. Scoring never advances the virtual clock itself."""
+        while self.score_queue and (block or self.score_queue[0]["future"].done()):
+            req = self.score_queue.popleft()
+            score, service_ms, started_wall = req["future"].result()
+            k = min(range(len(self.worker_free)), key=self.worker_free.__getitem__)
+            start_v = max(req["submit_v"], self.worker_free[k])
+            done_v = start_v + service_ms / 1000
+            self.worker_free[k] = done_v
+            req.update(score=score, service_ms=service_ms, start_v=start_v, done_v=done_v,
+                       wall_queue_ms=max(0.0, (started_wall - req["submit_wall"]) * 1000))
+            self.n_scheduled += 1
+            heapq.heappush(self.scheduled, (done_v, self.n_scheduled, req))
+
+    def _apply_scores(self, flush: bool = False) -> None:
+        """A decision changes only once the virtual clock reaches its score's time.
+        flush: at the end of the run, log calls still in flight (never applied)."""
+        while self.scheduled and (flush or self.scheduled[0][0] <= self.now):
+            _, _, req = heapq.heappop(self.scheduled)
+            turn = req["turn"]
+            ready = req["score"] >= self.readiness_threshold
+            fresh = req["seq"] > turn.applied_seq  # an older partial finishing late is ignored
+            if flush and req["done_v"] > self.now:
+                fresh = False
+            elif fresh:
+                turn.applied_seq, turn.ready = req["seq"], ready
+            self.readiness_log.append({
+                "turn": turn.key, "partial": req["partial"], "words": len(req["partial"].split()),
+                "submit_s": req["submit_v"], "start_s": req["start_v"], "done_s": req["done_v"],
+                "applied_s": None if req["done_v"] > self.now else self.now,
+                "queue_ms": (req["start_v"] - req["submit_v"]) * 1000,
+                "service_ms": req["service_ms"], "wall_queue_ms": req["wall_queue_ms"],
+                "score": req["score"], "ready": ready, "stale": not fresh,
+                "after_speech": req["done_v"] >= turn.input_end,
+            })
 
     # ------------------------------------------------------------ transitions
     def _start_update(self, turn: Turn) -> None:
@@ -430,6 +517,7 @@ class MultiUserReplay:
         turn.updates += 1
         if turn.candidate:
             draft = turn.candidate[: self.s.max_new_tokens]
+            turn.verifies += 1
             self._submit(turn, "verify", prompt_ids + draft,
                          self.engine.verification_params(len(prompt_ids), len(draft)),
                          draft=draft)
@@ -440,6 +528,8 @@ class MultiUserReplay:
 
     def _extend(self, turn: Turn, prompt_ids: list[int], prefix: list[int], budget: int,
                 kind: str = "extend") -> None:
+        if kind == "extend":
+            turn.extends += 1
         self._submit(turn, kind, prompt_ids + prefix,
                      self.engine._greedy_params(max_tokens=budget), prefix=prefix)
         turn.req_prompt_ids = prompt_ids
@@ -570,6 +660,13 @@ class MultiUserReplay:
 
     # -------------------------------------------------------------- main loop
     def _next_event(self, turn: Turn) -> float:
+        event = self._turn_event(turn)
+        if turn.policy == "readiness" and self.now < turn.input_end:
+            # new words must be sent for scoring as they arrive
+            event = min(event, turn.arrival if self.now < turn.arrival else self._next_word_time(turn))
+        return event
+
+    def _turn_event(self, turn: Turn) -> float:
         if turn.phase == "pending":
             if turn.mode == "wait":
                 return turn.input_end
@@ -579,7 +676,7 @@ class MultiUserReplay:
                     and self._partial(turn) == turn.last_partial):
                 return min(self.now + 0.05, turn.input_end)  # idle until a new word
             if not self._ready(turn):
-                return min(self.now + 0.05, turn.input_end)  # not ready: check the next word
+                return turn.input_end  # wait for a score to become available (a scheduled event)
             return self.now
         if turn.phase == "listening":
             return turn.input_end
@@ -598,6 +695,10 @@ class MultiUserReplay:
                 break
             tick_start = self.clock()
             self._update_busy()
+            if self.readiness_pool is not None:
+                self._submit_scores(active)
+                self._collect_scores(block=False)
+                self._apply_scores()
             for turn in active:
                 self._advance(turn)
             if self.core.has_unfinished_requests():
@@ -633,11 +734,22 @@ class MultiUserReplay:
                     "reqs": reqs,
                 })
             else:
-                self.now += self.clock() - tick_start
+                # GPU idle: wait (in wall time only) for outstanding scores so the
+                # virtual clock can't jump past a decision that is due
+                wait_start = self.clock()
+                if self.readiness_pool is not None:
+                    self._collect_scores(block=True)
+                waited = self.clock() - wait_start
+                self.now += self.clock() - tick_start - waited
                 upcoming = [self._next_event(t) for t in active if t.phase != "done"]
+                if self.scheduled:
+                    upcoming.append(self.scheduled[0][0])
                 if upcoming and min(upcoming) > self.now:
                     self.now = min(upcoming)
             active = [t for t in active if t.phase != "done"]
+        if self.readiness_pool is not None:
+            self._collect_scores(block=True)
+            self._apply_scores(flush=True)
         return {
             "virtual_makespan_s": self.now,
             "wall_seconds": self.clock() - wall_start,
@@ -678,6 +790,16 @@ def step_stats(step_log: list[dict], slow_ms: float = 150.0, keep: int = 25) -> 
     }
 
 
+def readiness_stats(log: list[dict]) -> dict:
+    """LiveKit call latency (service), wait before scoring starts (queue), staleness."""
+    def dist(key):
+        v = sorted(e[key] for e in log)
+        return {"mean": mean(v), "p50": _pct(v, .5), "p95": _pct(v, .95), "max": v[-1]}
+    return {"calls": len(log), "service_ms": dist("service_ms"), "queue_ms": dist("queue_ms"),
+            "wall_queue_ms": dist("wall_queue_ms"),
+            "stale": sum(e["stale"] for e in log), "after_speech": sum(e["after_speech"] for e in log)}
+
+
 def first_sentence(tokens: list[int], tokens_to_text) -> list[int] | None:
     index = find_first_sentence_token_index(
         tokens, tokens_to_text, min_tokens=1, fallback_tokens=len(tokens) + 1,
@@ -704,6 +826,9 @@ def summarize_arm(rows: list[dict], wait_rows: dict[int, dict] | None, tokens_to
         "interrupted_blocks": sum(r["interrupted_blocks"] for r in rows),
         "gate_skips": sum(r["gate_skips"] for r in gated),
         "verifies_skipped": sum(r.get("verifies_skipped", 0) for r in rows),
+        "verifies": sum(r.get("verifies", 0) for r in rows),
+        "extends": sum(r.get("extends", 0) for r in rows),
+        "final_verifies": sum(r.get("final_verified", False) for r in rows),
         "final_verify_skips": sum(r.get("final_verify_skipped", False) for r in rows),
     }
     by_mode: dict[str, list[float]] = {}
@@ -773,14 +898,15 @@ def main() -> int:
     parser.add_argument("--dataset", choices=("lmsys", "mtbench"), default="lmsys")
     parser.add_argument("--mt-splits", default="dev,held_out",
                         help="MT-Bench splits from data/mt_bench (comma-separated)")
+    parser.add_argument("--readiness-workers", type=int, default=6,
+                        help="LiveKit CPU worker processes for the readiness arm")
+    parser.add_argument("--readiness-threads", type=int, default=2,
+                        help="onnxruntime threads per worker")
+    parser.add_argument("--readiness-threshold", type=float, default=None,
+                        help="Default: LiveKit's English threshold")
     parser.add_argument("--stability-labels", type=Path,
                         default=Path(__file__).with_name("stability_labels.json"),
                         help="Labels for the oracle arm (from PredGen.label_stability)")
-    parser.add_argument("--readiness-scores", type=Path,
-                        default=Path(__file__).with_name("readiness_scores_livekit.json"),
-                        help="Scores for the readiness arm (from PredGen.livekit_scores)")
-    parser.add_argument("--readiness-threshold", type=float, default=None,
-                        help="Default: the scores file's 'threshold' if it has one, else 0.5")
     parser.add_argument("--save-steps", action="store_true",
                         help="Also write every engine step to <output>.steps.jsonl")
     parser.add_argument("--priority-engine", action="store_true",
@@ -836,16 +962,25 @@ def main() -> int:
             prompts = [p for p in prompts if len(p) / cps <= args.max_input_seconds]
         prompts = prompts[: args.limit]
 
+    pool = readiness_fn = None
+    if any("readiness" in arm.split("+") for arm in arms):
+        import multiprocessing
+        from concurrent.futures import ProcessPoolExecutor
+        from PredGen import livekit_worker
+        readiness_fn = livekit_worker.score
+        pool = ProcessPoolExecutor(args.readiness_workers,
+                                   mp_context=multiprocessing.get_context("spawn"),
+                                   initializer=livekit_worker.init,
+                                   initargs=(args.readiness_threads,))
+        list(pool.map(readiness_fn, ["start every worker"] * (2 * args.readiness_workers)))
+        if args.readiness_threshold is None:
+            args.readiness_threshold = livekit_worker.english_threshold()
+        print(f"readiness: {args.readiness_workers} LiveKit workers x {args.readiness_threads} "
+              f"threads, threshold {args.readiness_threshold}", flush=True)
+
     stable = None
     if any("oracle" in arm.split("+") for arm in arms):
         stable = load_stable_prompts(args.stability_labels)
-    readiness = None
-    if any(name in ("readiness", "skip", "readinessskip") for arm in arms for name in arm.split("+")):
-        scores_file = json.loads(args.readiness_scores.read_text())
-        readiness = scores_file["scores"]
-        if args.readiness_threshold is None:
-            args.readiness_threshold = scores_file.get("threshold", 0.5)
-        print(f"readiness: {args.readiness_scores} threshold {args.readiness_threshold}", flush=True)
     engine_kwargs = {}
     if args.priority_engine:
         engine_kwargs["scheduling_policy"] = "priority"
@@ -920,9 +1055,14 @@ def main() -> int:
                 turns = schedule(load_key, n, arm.split("+"))
                 engine.reset_prefix_cache()
                 replay = MultiUserReplay(engine, turns, settings, stable_prompts=stable,
-                                         readiness=readiness,
-                                         readiness_threshold=args.readiness_threshold)
+                                         readiness_fn=readiness_fn, readiness_pool=pool,
+                                         readiness_workers=args.readiness_workers,
+                                         readiness_threshold=args.readiness_threshold or 0.5)
                 stats = {**replay.run(), **step_stats(replay.step_log)}
+                if replay.readiness_log:
+                    stats["readiness"] = readiness_stats(replay.readiness_log)
+                    for e in replay.readiness_log:
+                        save({"type": "readiness_call", load_key: n, "arm": arm, **e})
                 rows = [{**t.record(), load_key: n, "arm": arm} for t in turns]
                 if args.save_steps:
                     with args.output.with_suffix(".steps.jsonl").open("a", encoding="utf-8") as f:
@@ -938,6 +1078,8 @@ def main() -> int:
                                   "vs_wait": summary.get("vs_wait")}), flush=True)
                 if arm == "wait":
                     wait_rows = {r["prompt_index"]: r for r in rows}
+    if pool is not None:
+        pool.shutdown()
     return 0
 
 
