@@ -11,9 +11,9 @@
 #SBATCH --time=01:30:00
 
 # Submit from the repo root:
-#   A_PROMPTS=2 REPS=1 sbatch --time=00:30:00 PredGen/run_ab.sbatch   # smoke
-#   sbatch PredGen/run_ab.sbatch                                      # full
-#   FULL=1 B_MODES=wait,check_write sbatch --time=02:30:00 PredGen/run_ab.sbatch  # + B answers, ledger
+#   A_PROMPTS=2 REPS=1 sbatch --time=00:30:00 scripts/run_ab.sbatch   # smoke
+#   sbatch scripts/run_ab.sbatch                                      # full
+#   FULL=1 B_MODES=wait,check_write sbatch --time=02:30:00 scripts/run_ab.sbatch  # + B answers, ledger
 
 set -euo pipefail
 cd "${SLURM_SUBMIT_DIR:-/home/hice1/arevinipati3/scratch/conv-ai-predgen}"

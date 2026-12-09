@@ -152,7 +152,7 @@ def table2():
     policy_table("Table 2: H100, MT-Bench", [
         ("Always draft jobs (16/min: earlier priority-engine job 7493605)",
          ("h100/sweepA_live_readiness/*.jsonl", "h100/sweepB_policies/*r16-*.jsonl"), ["interrupt"]),
-        ("Semantic readiness jobs (author-confirmed legacy arm mapping)", "h100/oracle_offline_labels/*.jsonl", ["oracle"]),
+        ("Semantic readiness jobs", "h100/oracle_offline_labels/*.jsonl", ["oracle"]),
         ("Priority, Probabilistic jobs", "h100/sweepB_policies/*.jsonl", ["priochange", "changegated0.25"]),
     ])
 
@@ -207,7 +207,7 @@ def uncertainty():
     Seed 6256; 10,000 resamples of scheduled conversations. These intervals
     describe prompt heterogeneity in one arrival schedule, not run variation.
     """
-    print("\nSelection: full-output-matching paired TTFS savings, conditional 95% CI (RTX live; H100 semantic readiness)")
+    print("\nSemantic readiness: full-output-matching paired TTFS savings, conditional 95% CI (RTX live; H100 semantic readiness)")
     for gpu, pattern, policy in [('RTX', 'rtx6000/sweepA_live_readiness/*.jsonl', 'readiness'),
                                  ('H100', 'h100/oracle_offline_labels/*.jsonl', 'oracle')]:
         for path in files(pattern):

@@ -11,13 +11,13 @@
 #SBATCH --time=02:00:00
 
 # Submit from the repo root:
-#   LIMIT=8 USERS=1,2 sbatch --time=00:30:00 PredGen/run_multi_user.sbatch   # smoke
-#   sbatch PredGen/run_multi_user.sbatch                                     # sweep
-#   ARMS=wait,interrupt,wait+interrupt sbatch PredGen/run_multi_user.sbatch  # + mixed arm
-#   ARRIVAL=poisson RATES=2,4,8 sbatch PredGen/run_multi_user.sbatch           # Poisson sweep
-#   ARRIVAL=poisson ARMS=wait,interrupt,gated0,gated0.25,gated0.5 sbatch PredGen/run_multi_user.sbatch
-#   ARRIVAL=poisson PRIORITY=1 ARMS=wait,interrupt,prio,priogated0.25 sbatch PredGen/run_multi_user.sbatch
-#   DATASET=mtbench ARRIVAL=poisson RATES=2,4,8 sbatch PredGen/run_multi_user.sbatch  # MT-Bench
+#   LIMIT=8 USERS=1,2 sbatch --time=00:30:00 scripts/run_multi_user.sbatch   # smoke
+#   sbatch scripts/run_multi_user.sbatch                                     # sweep
+#   ARMS=wait,interrupt,wait+interrupt sbatch scripts/run_multi_user.sbatch  # + mixed arm
+#   ARRIVAL=poisson RATES=2,4,8 sbatch scripts/run_multi_user.sbatch           # Poisson sweep
+#   ARRIVAL=poisson ARMS=wait,interrupt,gated0,gated0.25,gated0.5 sbatch scripts/run_multi_user.sbatch
+#   ARRIVAL=poisson PRIORITY=1 ARMS=wait,interrupt,prio,priogated0.25 sbatch scripts/run_multi_user.sbatch
+#   DATASET=mtbench ARRIVAL=poisson RATES=2,4,8 sbatch scripts/run_multi_user.sbatch  # MT-Bench
 #   (also: GATE_MS, GATE_RESUME_MS, GATE_WINDOW_S, MAX_BATCHED_TOKENS)
 
 set -euo pipefail

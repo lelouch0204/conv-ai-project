@@ -11,9 +11,9 @@
 #SBATCH --time=01:30:00
 
 # Submit from the repo root:
-#   sbatch PredGen/run_lmsys.sbatch                      # full run, wait + interrupt
-#   LIMIT=3 sbatch --time=00:20:00 PredGen/run_lmsys.sbatch   # smoke test
-#   MODES=wait,draft,interrupt sbatch PredGen/run_lmsys.sbatch
+#   sbatch scripts/run_lmsys.sbatch                      # full run, wait + interrupt
+#   LIMIT=3 sbatch --time=00:20:00 scripts/run_lmsys.sbatch   # smoke test
+#   MODES=wait,draft,interrupt sbatch scripts/run_lmsys.sbatch
 
 set -euo pipefail
 cd "${SLURM_SUBMIT_DIR:-/home/hice1/arevinipati3/scratch/conv-ai-predgen}"
