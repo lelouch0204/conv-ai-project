@@ -84,7 +84,7 @@ verifications, priority, load gating, and a deployable readiness policy that run
 on the CPU (RQ2).
 Code, run
 logs, and analysis scripts are at
-\url{https://github.com/abhishek2002228/ConvAI_Final_Project}.
+\url{https://github.com/lelouch0204/conv-ai-project}.
 
 \section{Background}
 \paragraph{Drafting during speech.}
@@ -469,7 +469,10 @@ the largest one. The later always-drafting live sweep failed at
 16/minute; we report an earlier completed priority-engine measurement
 there and mark its different source. This does not repair the failed
 run or make different engine configurations identical. Semantic
-readiness has measurements at all four H100 loads.
+readiness has measurements at all four H100 loads. H100 policy identity follows the authors' run verification;
+the retained archival arm identifiers alone do not independently
+document the live detector execution. The summary statistics remain
+reproducible from the supplied records.
 The LiveKit model was trained for end-of-turn detection rather than
 draft stability. Its license requires use with LiveKit Agents, while
 the recorded worker runs ONNX directly; the artifacts do not establish
@@ -521,10 +524,14 @@ guarantee of truthfulness, safety, or the observed output equivalence
 that fails in some runs.
 
 \section*{Acknowledgements}
-We used Claude (Anthropic) and OpenAI Codex for code review,
-debugging, tests, analysis, and LaTeX preparation. The team developed
-the research questions and experimental design, ran the experiments,
-and reviewed the results and report.
+We used Claude (Anthropic) and OpenAI Codex as assistants. Codex
+assisted with code review, fixes, tests, the final result audit,
+conditional uncertainty estimates, and LaTeX validation. Claude assisted with
+drafting and editing the paper text from our results, with writing
+analysis and plotting scripts, and with reviewing teammates' code. The project research questions and experimental design were developed
+by the team. Numerical summaries were regenerated from saved run logs;
+the authors remain accountable for reviewing every claim, number,
+citation, and interpretation.
 
 \begin{thebibliography}{10}
 \bibitem[{Kwon et~al.(2023)}]{kwon2023vllm}
@@ -575,11 +582,16 @@ Wenhao Zou, Yuwei Miao, Zhanyu Ma, Jun Xu, Jiuchong Gao, Jinghua Hao, Renqing He
 
 \appendix
 \section{Reproducibility and Compute}
-The analysis scripts generate the tables and figures from the saved
-logs. H100 semantic-readiness summaries use jobs 7496924--7496927 in
-\texttt{results/h100/oracle\_offline\_labels/}, under the logged arm
-\texttt{oracle}. Always-drafting comparisons use jobs 7645107,
-7645108, and 7645110, plus priority-engine job 7493605 at 16/minute. The latter is
+The submission README maps each table and figure to a regeneration
+command. The authors confirm that the H100 results reported here
+correspond to live semantic readiness, correcting the earlier policy
+name. The numerical source records are jobs 7496924--7496927; their
+legacy directory and arm identifiers are preserved in the archive,
+with the mapping documented in the README. Those archived identifiers
+alone do not independently establish the corrected live-run identity;
+the naming correction relies on the authors' experiment verification.
+Always-drafting comparisons use jobs 7645107, 7645108, and 7645110,
+plus earlier priority-engine job 7493605 at 16/minute. The latter is
 explicitly marked in the table and figure and uses its own wait arm.
 Run \texttt{python analysis/make\_tables.py uncertainty} for the
 bootstrap intervals and \texttt{python analysis/make\_figures.py} for
@@ -595,16 +607,16 @@ The saved multi-user arm summaries total 3.741 hours of timed replay
 wall time on RTX 6000 and 3.797 hours on H100, each with one GPU
 allocated. These exclude startup, warmup, failed jobs, and single-user
 and controlled-interference experiments; they are not a complete
-project GPU-hour account. The analysis uses saved logs and requires
-no training or API calls.
+project GPU-hour account. No training or new API calls were required
+for this report audit.
 
 \section{Team Contribution Statement}
 \begin{itemize}\setlength\itemsep{0pt}
 \item Abhishek Revinipati: multi-user serving, replay harness,
   profiling, and GPU runs.
-\item Vedant Mohanty: data, MT-Bench integration, and result validation.
+\item Vedant Mohanty: data, MT-Bench integration, and run auditing.
 \item Nandan Bharatkumar Parikh: controller policies and baselines.
 \item Venkatesan Sundar: live readiness policy, experiments, and
-  quality evaluation.
+  quality audit.
 \end{itemize}
 \end{document}
