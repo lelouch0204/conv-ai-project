@@ -1,0 +1,682 @@
+{
+ "min_saved_ms": 20.0,
+ "source": "lmsys-wait-interrupt-20261130-045912-7424151.jsonl",
+ "labels": {
+  "cd7b9243fdaf9fe8d0e7bde24425b2bfe3077420": {
+   "indices": [
+    0
+   ],
+   "saved_ms": -87.30091853067279,
+   "stable": false
+  },
+  "228faa9cb42aa146ea7e4a59a6f3f188f90625cc": {
+   "indices": [
+    1
+   ],
+   "saved_ms": 643.5122056864202,
+   "stable": true
+  },
+  "1987cfd8c6beac8cc135d5f1a86890d3682d0201": {
+   "indices": [
+    2
+   ],
+   "saved_ms": -61.07916962355375,
+   "stable": false
+  },
+  "b3357a469b6d8e21ee488b66a9c48599b25350da": {
+   "indices": [
+    3
+   ],
+   "saved_ms": 79.31342208757997,
+   "stable": true
+  },
+  "4872c0d56ff2ca62c9696c4353f775ee3aa2c2af": {
+   "indices": [
+    4
+   ],
+   "saved_ms": -84.9372586235404,
+   "stable": false
+  },
+  "9728dd08ede2ff9959c8789847b9bfc796c4c683": {
+   "indices": [
+    5
+   ],
+   "saved_ms": -0.14351308345794678,
+   "stable": false
+  },
+  "127b1524a0988830be4e17a7cdc663472c57a977": {
+   "indices": [
+    6
+   ],
+   "saved_ms": 0.5236831493675709,
+   "stable": false
+  },
+  "38671bbe9ff887f379432ad04c742e16e2f5ba74": {
+   "indices": [
+    7
+   ],
+   "saved_ms": -38.52485353127122,
+   "stable": false
+  },
+  "f8cf552c09f1fa3a065eaa75187356e47557459f": {
+   "indices": [
+    8
+   ],
+   "saved_ms": -80.53443068638444,
+   "stable": false
+  },
+  "8482266f5205601edfbb71f9e177471e1893118d": {
+   "indices": [
+    9
+   ],
+   "saved_ms": null,
+   "stable": false
+  },
+  "636ec30bab743c4f091cea32013b0c542884b2a4": {
+   "indices": [
+    10
+   ],
+   "saved_ms": 14.529465697705746,
+   "stable": false
+  },
+  "69a94e9ea1f38b81244d149d3714f73ff402fc86": {
+   "indices": [
+    11
+   ],
+   "saved_ms": -72.94968562200665,
+   "stable": false
+  },
+  "2107db619403c42450febae635fcaece3ce9d3b9": {
+   "indices": [
+    12
+   ],
+   "saved_ms": 342.19069173559546,
+   "stable": true
+  },
+  "a3fe334aa7ee9590307990114ee1b8f67ac64147": {
+   "indices": [
+    13
+   ],
+   "saved_ms": -46.18477821350098,
+   "stable": false
+  },
+  "231d82c7455d920774de1f2996a84bd4efcff567": {
+   "indices": [
+    14
+   ],
+   "saved_ms": 20.341811701655388,
+   "stable": true
+  },
+  "6ffb475a2297af0c5c63f1fedf5459ef6e104551": {
+   "indices": [
+    15
+   ],
+   "saved_ms": null,
+   "stable": false
+  },
+  "04ee2329eeec99f681403ef6c67d49492623a4d7": {
+   "indices": [
+    16
+   ],
+   "saved_ms": 941.9210380874574,
+   "stable": true
+  },
+  "aaf4c61ddcc5e8a2dabede0f3b482cd9aea9434d": {
+   "indices": [
+    17,
+    50,
+    97
+   ],
+   "saved_ms": 3.7182743350664773,
+   "stable": false
+  },
+  "ae668a1642ff3c9f9eeaf88cf80fa66b53e23c64": {
+   "indices": [
+    18
+   ],
+   "saved_ms": 141.2343392148614,
+   "stable": true
+  },
+  "b7ee74c1905ec38e4eba7cff672c0ab9226d75d8": {
+   "indices": [
+    19
+   ],
+   "saved_ms": -94.47169909253716,
+   "stable": false
+  },
+  "d2224c6199eab68d49c94b0cd2c12ab507e71e01": {
+   "indices": [
+    20
+   ],
+   "saved_ms": 36.30367387086153,
+   "stable": true
+  },
+  "2e71d8029a2ec0224d29f253ec5c1f0e7607619e": {
+   "indices": [
+    21
+   ],
+   "saved_ms": 772.9658745229244,
+   "stable": true
+  },
+  "dcfa6efb9005c026831898b9b429b1a6ed479ee8": {
+   "indices": [
+    22
+   ],
+   "saved_ms": -30.08980816230178,
+   "stable": false
+  },
+  "ef1325a5d3b7c3c8fe1158a1583dc33353203451": {
+   "indices": [
+    23
+   ],
+   "saved_ms": 0.16646645963191986,
+   "stable": false
+  },
+  "ad30e0f942b6b2c0a2fc911cad6caf977521629d": {
+   "indices": [
+    24
+   ],
+   "saved_ms": -20.657246001064777,
+   "stable": false
+  },
+  "18d870397559644a9e139bd9c0c026956219deae": {
+   "indices": [
+    25
+   ],
+   "saved_ms": -63.377047423273325,
+   "stable": false
+  },
+  "3f1b727ce0c4cea2e03582dba3b41557a7aaafba": {
+   "indices": [
+    26
+   ],
+   "saved_ms": -19.40242713317275,
+   "stable": false
+  },
+  "a32f87568e0ee231b57ae379dbf3370d5925e00d": {
+   "indices": [
+    27
+   ],
+   "saved_ms": 1075.8387483656406,
+   "stable": true
+  },
+  "b58fc6a043ee8a388efd93f4d9d54cf09a880da1": {
+   "indices": [
+    28,
+    35,
+    55
+   ],
+   "saved_ms": 338.6731124483049,
+   "stable": true
+  },
+  "f02001ec6db1c800cd913ec8c0aa69da86fbdd24": {
+   "indices": [
+    29
+   ],
+   "saved_ms": 0.6416132673621178,
+   "stable": false
+  },
+  "972dbb2a937a3226f138573975cd002102353b96": {
+   "indices": [
+    30
+   ],
+   "saved_ms": 0.2665291540324688,
+   "stable": false
+  },
+  "0bba6bc94a61352ec5675587aed6b950c3eb869b": {
+   "indices": [
+    31
+   ],
+   "saved_ms": 93.40857435017824,
+   "stable": true
+  },
+  "88c76d9335f02a9e4772841473de3a32f72237b5": {
+   "indices": [
+    32
+   ],
+   "saved_ms": null,
+   "stable": false
+  },
+  "b72112ddbdfdcacd34145a2590b6f44df44143f5": {
+   "indices": [
+    33
+   ],
+   "saved_ms": -0.022232532501220703,
+   "stable": false
+  },
+  "b589103fe563aeb471c5265d47a14115119eba29": {
+   "indices": [
+    34
+   ],
+   "saved_ms": 649.4518271647394,
+   "stable": true
+  },
+  "5323c8a6cd966872a8b0c3d5c1bac63bbe27b417": {
+   "indices": [
+    36
+   ],
+   "saved_ms": 736.8290713056922,
+   "stable": true
+  },
+  "b5f837156d7264d86f41cb84e46c0cd117a33c90": {
+   "indices": [
+    37
+   ],
+   "saved_ms": 509.10454895347357,
+   "stable": true
+  },
+  "391098bef3bc44561faabfad77209c087a8502be": {
+   "indices": [
+    38
+   ],
+   "saved_ms": -91.68950375169516,
+   "stable": false
+  },
+  "8a93ddf25bd234a1ddbe131e7684fb7a69246107": {
+   "indices": [
+    39
+   ],
+   "saved_ms": 221.9806481152773,
+   "stable": true
+  },
+  "d984060fdd3cf17ec2fe35afc58e24a948c49430": {
+   "indices": [
+    40
+   ],
+   "saved_ms": 0.9111249819397926,
+   "stable": false
+  },
+  "a700fdd9b87871cc7c85d531b1bee45e5acdec80": {
+   "indices": [
+    41
+   ],
+   "saved_ms": 113.49447956308722,
+   "stable": true
+  },
+  "1641bf3283662eafa0be80a9e062a7422869b484": {
+   "indices": [
+    42
+   ],
+   "saved_ms": 153.55674223974347,
+   "stable": true
+  },
+  "1d53d0fb0a7eae51a3e2b6d13a573d4502f5a71a": {
+   "indices": [
+    43
+   ],
+   "saved_ms": -84.4339057803154,
+   "stable": false
+  },
+  "36a91bd697a29918b527c681acd8dca1ac2c79f5": {
+   "indices": [
+    44
+   ],
+   "saved_ms": -0.07073581218719482,
+   "stable": false
+  },
+  "18b1df1662bdc7c57848ff67c1693cef32757484": {
+   "indices": [
+    45
+   ],
+   "saved_ms": -51.05668632313609,
+   "stable": false
+  },
+  "939a222f4a5d698713a866e84822f7b98a784ece": {
+   "indices": [
+    46
+   ],
+   "saved_ms": -138.35984049364924,
+   "stable": false
+  },
+  "c71f447d1e0a63091e696422be6cb3282a5934c1": {
+   "indices": [
+    47
+   ],
+   "saved_ms": 0.24318881332874298,
+   "stable": false
+  },
+  "575db4fa10a6b8a17b58bdc457f486c0620e7439": {
+   "indices": [
+    48
+   ],
+   "saved_ms": 10.542585980147123,
+   "stable": false
+  },
+  "8ea78c91200f0e6ee9136058a35b98a829a132fb": {
+   "indices": [
+    49
+   ],
+   "saved_ms": 1495.8647969178855,
+   "stable": true
+  },
+  "d409181428ff9588cb1a058bb2b875aa34ffc2a4": {
+   "indices": [
+    51
+   ],
+   "saved_ms": 0.9235981851816177,
+   "stable": false
+  },
+  "65e3a35a71ed6ead453bad9413181809e528471c": {
+   "indices": [
+    52
+   ],
+   "saved_ms": 0.025756191462278366,
+   "stable": false
+  },
+  "535051b795fcd1024fbb415c1b48b35b90526452": {
+   "indices": [
+    53
+   ],
+   "saved_ms": -84.48522444814444,
+   "stable": false
+  },
+  "d36b238b5f0a23d2f366cb6f136e4f61eb959e96": {
+   "indices": [
+    54
+   ],
+   "saved_ms": 0.11008419096469879,
+   "stable": false
+  },
+  "114b9ad73abcbef755f914fc01035c1a34765be3": {
+   "indices": [
+    56
+   ],
+   "saved_ms": -91.10054839402437,
+   "stable": false
+  },
+  "6d0e35995d86cb79c654bb4d0c05df6f332fdb58": {
+   "indices": [
+    57
+   ],
+   "saved_ms": null,
+   "stable": false
+  },
+  "15c7066bcd781a3dfa90135616fd65d91af3d5c7": {
+   "indices": [
+    58
+   ],
+   "saved_ms": -0.3696111962199211,
+   "stable": false
+  },
+  "0ea427f6ee90a3310a717826414535956d1c6ada": {
+   "indices": [
+    59
+   ],
+   "saved_ms": 83.31051049754024,
+   "stable": true
+  },
+  "7b87a6fb60b7904f0ea4439e13a84f26807a2f87": {
+   "indices": [
+    60
+   ],
+   "saved_ms": 0.15435833483934402,
+   "stable": false
+  },
+  "cd89f27dc98120af7c7e1274a2f0c3aab51f7e48": {
+   "indices": [
+    61
+   ],
+   "saved_ms": 238.59130591154099,
+   "stable": true
+  },
+  "9f40f69eb06b82ebf5d3b5beff070424de85aa78": {
+   "indices": [
+    62
+   ],
+   "saved_ms": -0.16113324090838432,
+   "stable": false
+  },
+  "070bbed69e20c06599155aabf79b7ca46789227e": {
+   "indices": [
+    63
+   ],
+   "saved_ms": 181.9933825172484,
+   "stable": true
+  },
+  "0d393dbe9400cc28b436d852b87c216ebf97e5af": {
+   "indices": [
+    64
+   ],
+   "saved_ms": -1.565638929605484,
+   "stable": false
+  },
+  "8726919a7ecf6616c3e93c5fea078b829b44a221": {
+   "indices": [
+    65
+   ],
+   "saved_ms": -76.50997117161751,
+   "stable": false
+  },
+  "9cc4ba646c5af1a377132c5d64419a04049e5dd6": {
+   "indices": [
+    66
+   ],
+   "saved_ms": -44.179461896419525,
+   "stable": false
+  },
+  "03c0ca4f64ed1724e58f6486534f5a339f2b825f": {
+   "indices": [
+    67
+   ],
+   "saved_ms": null,
+   "stable": false
+  },
+  "68ee95d5757cabcae4c93aec62fbf812d4b5748c": {
+   "indices": [
+    68
+   ],
+   "saved_ms": -0.6114267744123936,
+   "stable": false
+  },
+  "9312c0b9340b608d84d9c32abfcc4675fd4ac5ef": {
+   "indices": [
+    69
+   ],
+   "saved_ms": 97.8513010777533,
+   "stable": true
+  },
+  "e61a91984ef63e64d37a3b31a57484843e14b205": {
+   "indices": [
+    70
+   ],
+   "saved_ms": -0.08391961455345154,
+   "stable": false
+  },
+  "97b55c6cc60e472e9d28d976becef0957fe9405b": {
+   "indices": [
+    71
+   ],
+   "saved_ms": 540.2564224787056,
+   "stable": true
+  },
+  "96e910bc160ef1489de58a2fdc996d5983c4b38a": {
+   "indices": [
+    72
+   ],
+   "saved_ms": -0.0032386742532253265,
+   "stable": false
+  },
+  "cccb297fc56d6d674d13dbcb7b4878266a255403": {
+   "indices": [
+    73
+   ],
+   "saved_ms": 80.37463063374162,
+   "stable": true
+  },
+  "56e6e9c0c7c029fd470999ec1cc4e792a5f58157": {
+   "indices": [
+    74
+   ],
+   "saved_ms": 185.07495429366827,
+   "stable": true
+  },
+  "fca4011a2b113f9e3f0c6eb2e5318defd39b63ac": {
+   "indices": [
+    75
+   ],
+   "saved_ms": null,
+   "stable": false
+  },
+  "964404ea8f4bcf49184f5e25b6fb4655df9f3654": {
+   "indices": [
+    76
+   ],
+   "saved_ms": -72.13094225153327,
+   "stable": false
+  },
+  "a051c51793465db3b23314c6bc348f84d5c898e0": {
+   "indices": [
+    77
+   ],
+   "saved_ms": 377.95664882287383,
+   "stable": true
+  },
+  "fba2eae3ed8b05fd6e34e438446b78c35bcd76fa": {
+   "indices": [
+    78
+   ],
+   "saved_ms": 39.66972744092345,
+   "stable": true
+  },
+  "e8d05a66e1b9a512ee5a8767d324a01b1bf05489": {
+   "indices": [
+    79
+   ],
+   "saved_ms": 0.21886546164751053,
+   "stable": false
+  },
+  "52762d8f6a9836b3f5fa744e152095756dcd9027": {
+   "indices": [
+    80
+   ],
+   "saved_ms": 71.86783477663994,
+   "stable": true
+  },
+  "ba40737796f790608a79735a769d0d4616e1997f": {
+   "indices": [
+    81
+   ],
+   "saved_ms": null,
+   "stable": false
+  },
+  "b0b3df86703148ca5a6ab429bbb0c814516f36eb": {
+   "indices": [
+    82
+   ],
+   "saved_ms": -43.10654895380139,
+   "stable": false
+  },
+  "da1e45344e2f617714572c350544699655600109": {
+   "indices": [
+    83
+   ],
+   "saved_ms": -44.30466005578637,
+   "stable": false
+  },
+  "aef62b1231173ecff0f5cc0d96531add15a5bb3d": {
+   "indices": [
+    84
+   ],
+   "saved_ms": -26.907087303698063,
+   "stable": false
+  },
+  "1775fc2335c1b30838b5ea7a3efcf4947cf27555": {
+   "indices": [
+    85
+   ],
+   "saved_ms": 24.357176385819912,
+   "stable": true
+  },
+  "5bc3283bf4c294349431247a277965b0e5dbbb7d": {
+   "indices": [
+    86
+   ],
+   "saved_ms": 0.19346317276358604,
+   "stable": false
+  },
+  "593c14bcb3f5532e9fbb56d6af66e6d89fc722a4": {
+   "indices": [
+    87
+   ],
+   "saved_ms": -90.63660679385066,
+   "stable": false
+  },
+  "42e12abb29984090f8545a814fb7e90ab8e3378c": {
+   "indices": [
+    88
+   ],
+   "saved_ms": 367.53052985295653,
+   "stable": true
+  },
+  "413b61518faec06f9f1fed649de68b5fef0c3414": {
+   "indices": [
+    89
+   ],
+   "saved_ms": 0.8234051056206226,
+   "stable": false
+  },
+  "b8de61eee76129b5d284e6b32757c62ea2f374b9": {
+   "indices": [
+    90
+   ],
+   "saved_ms": 468.2720573619008,
+   "stable": true
+  },
+  "4999e5c92a5d7da909f428d671e842f99742be41": {
+   "indices": [
+    91
+   ],
+   "saved_ms": 0.10971538722515106,
+   "stable": false
+  },
+  "b2f449556339bc87f9342e2c69a2d531e20552b0": {
+   "indices": [
+    92
+   ],
+   "saved_ms": 331.2643663957715,
+   "stable": true
+  },
+  "0a4b491f20cfd6d3213753ea25ead1e80e8d8579": {
+   "indices": [
+    93
+   ],
+   "saved_ms": 424.40799390897155,
+   "stable": true
+  },
+  "68252a26444c94febc64b874da07372cbf3486ca": {
+   "indices": [
+    94
+   ],
+   "saved_ms": 481.9721388630569,
+   "stable": true
+  },
+  "cec4d5871b1f9d474ad6987eb825692a13c33a61": {
+   "indices": [
+    95
+   ],
+   "saved_ms": -36.65881650522351,
+   "stable": false
+  },
+  "8d6819ab86e9c9d2b4e9dcf689699604b1f5bcf9": {
+   "indices": [
+    96
+   ],
+   "saved_ms": 21.68104564771056,
+   "stable": true
+  },
+  "8d4ec11d1cdeff9b595de1aae860f54a19242cc3": {
+   "indices": [
+    98
+   ],
+   "saved_ms": 826.5724615193903,
+   "stable": true
+  },
+  "02fe7a2cfc8f001abd7525dca266c8a148a8c7cb": {
+   "indices": [
+    99
+   ],
+   "saved_ms": -55.885305628180504,
+   "stable": false
+  }
+ }
+}

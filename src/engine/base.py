@@ -103,10 +103,6 @@ class BaseLLMEngine:
         """Clear request-derived caches between paired runs (no-op without caches)."""
         return None
 
-    def release_sequence(self, seq: Optional[ActiveSequenceState]) -> None:
-        """Release/abort any backend resources associated with ``seq``."""
-        return None
-
     def prefill_prompt(
         self,
         request_id: str,
@@ -125,9 +121,6 @@ class BaseLLMEngine:
         final_text: str,
         draft_tokens: Sequence[Any],
         max_new_tokens: int = 48,
-        *,
-        reuse_prompt_cache: bool = True,
-        is_foreground: bool = True,
     ) -> Tuple[VerificationResult, ActiveSequenceState]:
         """Verify draft tokens in one parallel pass over final prompt + draft."""
         raise NotImplementedError

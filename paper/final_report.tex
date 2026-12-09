@@ -1,0 +1,622 @@
+\documentclass[11pt]{article}
+\usepackage[final]{acl}
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{inconsolata}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\newcommand{\pol}[1]{\textsf{#1}}
+
+\title{When Should a Voice Agent Think Ahead?\\
+Scheduling Early Drafts on a Shared GPU}
+
+\author{Abhishek Revinipati, Vedant Mohanty, Nandan Bharatkumar Parikh, Venkatesan Sundar\\
+ECE 6256 / CS 6604, Fall 2026, Georgia Institute of Technology}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A voice assistant can answer sooner if it drafts a reply while the user
+is still speaking and checks the draft when the user stops. With one
+user this is nearly free, because the GPU is idle during speech. We
+study what happens when many conversations share one GPU. Replaying
+LMSYS and MT-Bench requests as live partial transcripts against
+Qwen2.5-7B on vLLM, we find that always drafting still helps the median
+turn under load but makes the slowest turns slower: on an RTX~6000 the
+95th-percentile time to first sentence gets up to 16\% worse, because
+draft verification lengthens measured serving ticks for users who are
+waiting for an answer. Skipping redundant verifications, pausing drafts
+under load, and choosing which turns to draft recover most of the
+benefit. A deployable policy that drafts only while a small CPU
+end-of-turn model (LiveKit's turn detector) scores the transcript as
+complete is 21--31\% faster than not drafting at the median and
+2--11\% faster at the 95th percentile on the RTX~6000, beating always
+drafting at every load while drafting under a third as many tokens. On H100, semantic readiness improves median TTFS by 34--37\%
+across 4--32 conversations per minute and achieves the largest
+reported p95 gain at the two highest loads. The results favor broad
+on-change drafting at low load and selective semantic readiness as
+interference grows.
+These are text-replay results from one arrival seed per condition,
+with observed FP16 output disagreements rather than guaranteed
+end-to-end output equivalence.
+\end{abstract}
+
+\section{Introduction}
+A standard voice pipeline waits for the user to stop speaking and then
+generates the answer one token at a time. Instead, while the user is
+speaking, the model can take the partial transcript so far and start
+writing a likely answer. We call this speculative output a
+\emph{draft}. As new words arrive, the draft is re-checked against the
+longer transcript and extended; when the user stops, it is checked once
+more against the complete transcript, the tokens the model would have
+produced anyway are \emph{accepted}, and generation continues from the
+first token that differs. Accepted tokens are decoding steps that have
+already happened during listening time.
+
+Two things turn this into a scheduling problem rather than a free
+speed-up. First, speech is fluid: later words (``\ldots actually, make
+it 8\,pm'') can make an earlier draft useless. Second, a deployed
+server shares one GPU across many conversations, so drafting for one
+user takes GPU capacity from another user who has finished speaking and
+is waiting for an answer. We ask when early drafting is worth its cost
+on a shared GPU:
+
+\textbf{RQ1:} How do server load and later changes to a spoken request
+affect the benefit of early drafting?
+\textbf{RQ2:} Do transcript-based readiness signals improve scheduling
+beyond server load and recent draft reuse?
+
+Every policy aims to change \emph{when} the GPU does its work while
+using final-prompt greedy verification before exposing draft tokens.
+Recorded FP16 outputs do not always match the no-drafting baseline,
+so this algorithmic acceptance rule is not an empirical guarantee of
+identical responses. Our contributions are:
+(i)~a characterisation of when drafting hurts (RQ1) and why, via a
+controlled interference test that isolates the cost of other users'
+draft verifications; and
+(ii)~a comparison of drafting policies, including skipping redundant
+verifications, priority, load gating, and a deployable readiness policy that runs a small end-of-turn model
+on the CPU (RQ2).
+Code, run
+logs, and analysis scripts are at
+\url{https://github.com/lelouch0204/conv-ai-project}.
+
+\section{Background}
+\paragraph{Drafting during speech.}
+PredGen \citep{li2025predgen} starts generating a response while the
+user is still speaking and verifies it when the user finishes, which
+reduces latency for a single user with a dedicated GPU. We use the
+same verify-and-extend mechanism. PredGen studies one stream at a time;
+we study many conversations sharing one GPU.
+
+\paragraph{Adapting speculation to load.}
+TurboSpec \citep{liu2025turbospec} and AdaServe \citep{li2026adaserve}
+show that LLM servers should speculate more when the GPU is idle and
+less when it is busy. In their setting the prompt is fixed. In ours the
+prompt keeps growing as the user talks, so a draft can become useless
+simply because the user said something new.
+
+\paragraph{Deciding from the transcript.}
+LTS-VoiceAgent \citep{zou2026lts} decides when to start thinking by
+judging whether the words so far already form a complete request.
+LiveKit's turn detector \citep{livekit2025turn} is a small language
+model that predicts, from the partial transcript, whether the user has
+finished their turn; it is built for end-of-turn detection and runs on
+the CPU. We test whether such a signal helps schedule drafts on a
+shared GPU (RQ2).
+
+\section{Method: Drafting on a Shared GPU}
+\paragraph{Mechanism.}
+Each draft update has two parts. A \emph{verify} re-reads the prompt
+plus the current draft in one pass (a prefill) and keeps the prefix
+that matches greedy decoding; an \emph{extend} decodes a few more draft
+tokens. Both run inside the same continuously batched GPU steps as
+other users' answers. When the user stops, any in-flight draft step is
+aborted, and a final verify on the complete transcript decides how much
+of the draft is used.
+
+\paragraph{When does drafting help?}
+Let $N$ be the draft length and $\alpha\in[0,1]$ the fraction accepted
+by the final verification. The accepted-token count is
+\[
+A = \alpha N.
+\]
+For a first sentence of $L$ tokens, up to $\min(L,A)$ tokens have
+already been prepared when the user stops. The costs
+are the verify and extend work itself and, on a shared GPU, slower
+steps for every other user in the batch. Drafting is worth it only when
+the steps saved outweigh these costs, so it should help less as load
+grows and as later words lower $\alpha$. A verify processes hundreds
+of tokens at once, so we expect verifies to cost other users more than
+extends.
+
+\section{Experiments}
+\paragraph{Model and serving.}
+All conversations share one Qwen2.5-7B-Instruct model \citep{qwen2025}
+in fp16, served by vLLM 0.34 \citep{kwon2023vllm} (V1 engine, prefix
+caching and chunked prefill on) on a single GPU, either a Quadro
+RTX~6000 or an H100. A gateway in front of the engine decides, for each
+conversation, whether to draft, verify, or wait. Final requests are
+submitted at the input endpoint but remain subject to shared-engine
+contention. Decoding is greedy with a 256-token limit.
+Drafting starts 5\,s into a turn with 30 tokens, and each later update
+extends by 10 tokens.
+
+\paragraph{Replay and load.}
+We reveal each request word by word at 600 characters per minute, like
+a live transcript. Conversations start as a Poisson process at
+2--32 conversations per minute. All users share one virtual clock that
+advances by the measured wall time of each frontend scheduler tick
+and skips idle gaps. A frontend call in vLLM's multiprocessing engine
+need not equal one synchronized GPU iteration, so these are replay
+measurements rather than per-kernel timings. Each policy sees the same
+seed-0 arrival schedule within a job. Subsequent turns begin eight
+seconds after the preceding input endpoint, independently of answer
+completion.
+
+\paragraph{Data.}
+\textbf{LMSYS}: the 100 LMSYS prompts shipped with PredGen, keeping the
+96 that take at most 60\,s to speak, grouped three per conversation.
+\textbf{MT-Bench} \citep{zheng2023judging}: 69 two-turn conversations
+(138 turns) from our development and held-out splits; the second turn
+includes a supplied first exchange as fixed history. The next input
+does not depend on the generated answer, so this is history-aware
+replay rather than interactive dialogue evaluation.
+
+\paragraph{Metric.}
+Time to first sentence (TTFS): from the end of speech to the moment the
+first sentence of the final answer is complete: sentence-ending
+punctuation after at least one token, excluding selected abbreviations,
+with no fixed-token fallback. It excludes speech recognition and
+synthesis. Turns without detected punctuation are omitted from TTFS
+quantiles. In the 96-turn RTX multi-user runs, seven are omitted per
+arm, leaving 89 observations. For H100 (138 turns per arm), every
+wait baseline omits six turns and always drafting omits seven.
+Priority and probabilistic drafting each omit seven at 4, 8, and
+32/minute, and six at 16/minute. Semantic readiness omits six at 4, 8,
+and 16/minute, and seven at 32/minute. Thus, H100 quantiles use 131
+or 132 observations before output-agreement filtering.
+We report p50 and p95 using sorted
+index $\min(n-1,\lfloor qn\rfloor)$, as percent faster than the
+same job's \pol{No drafting} arm, plus drafted tokens and verifies.
+These marginal quantile differences are not median per-turn savings.
+Policies from different job series have their own baselines.
+
+\paragraph{Policies.}
+\begin{itemize}\setlength\itemsep{0pt}
+\item \pol{No drafting}: wait for the end of speech, then answer.
+\item \pol{Always draft} (PredGen-style): verify and extend after every
+  update, even when no new words arrived.
+\item \pol{Priority drafting}: verify only when new words arrive
+  (``on change''), and give drafts low vLLM priority so waiting users
+  go first.
+\item \pol{Probabilistic drafting}: on change; when the GPU is busy
+  (mean step time over the last 0.5\,s above a threshold), draft each
+  new partial with probability 0.25.
+\item \pol{Semantic readiness}: on change, but only while LiveKit's
+  turn detector (v1.2.2-en, INT8 ONNX) scores the latest partial at or
+  above LiveKit's English threshold (0.0289). The model runs live on six
+  CPU worker processes. A score becomes usable at the partial's arrival
+  time plus any queueing plus its measured inference time, and the
+  virtual clock applies the result only after that completion time.
+  Scoring runs alongside GPU work, but its service delay can defer a
+  drafting decision. Until a new score returns, the last decision stands.
+\end{itemize}
+
+\section{Results}
+\subsection{RQ1: When does drafting hurt?}
+With one user, drafting is a clear win: \pol{Always draft} cuts mean
+TTFS by 23\% on LMSYS (RTX~6000) and 33\% on MT-Bench (H100). On the
+RTX~6000 it saves 158\,ms at the median and 142\,ms at p95.
+
+Under load the median still improves but the tail gets worse. On the
+RTX~6000 (Figure~\ref{fig:load}), p95 TTFS is 185, 97, and 131\,ms
+\emph{slower} than \pol{No drafting} at 2, 4, and 8 conversations per
+minute. The faster H100 absorbs more load, but the same
+trend appears: \pol{Always draft}'s p95 gain on MT-Bench falls from
++14\% at 4 conversations per minute to $-11$\% at 32
+(Table~\ref{tab:h100}).
+
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{figures/load.pdf}
+\caption{\pol{Always draft} against \pol{No drafting} on the RTX~6000
+(LMSYS): TTFS saved in ms. Under load the median still
+improves but p95 gets worse.}\label{fig:load}
+\end{figure}
+
+\subsection{Why drafting hurts}
+To isolate the cause we ran a controlled test on the RTX~6000
+(Figure~\ref{fig:interference}): one user
+(A) finishes speaking and waits for an answer while $K$ other users
+talk and draft (10 prompts for A, 2 repetitions). Compared with A
+alone on the GPU (speaking users who do not draft add no GPU work), A's
+TTFS grows with the number of drafters: the median added delay is 20,
+62, 54, and 147\,ms for
+$K=1,2,4,8$, and the p95 added delay is 140, 276, 308, and 547\,ms.
+Measured frontend ticks containing other users' verifies add
+4.4--15.2\,ms relative to A alone, compared with 3.0--8.9\,ms
+for ticks containing only their extensions. These are co-scheduling
+measurements, not isolated per-kernel GPU timings. On the
+H100, turns that do not draft lose 9, 17, 36, and 46\,ms at the median
+(29, 39, 64, and 190\,ms at p95) when 1, 2--3, 4--7, and 8 or more
+other users are drafting.
+
+\begin{figure*}[t]\centering
+\includegraphics[width=\textwidth]{figures/interference.pdf}
+\caption{Controlled interference test on the RTX~6000. Left: delay
+added to a waiting user's TTFS when $K$ other users are drafting.
+Right: extra time per frontend tick for the waiting user, split by whether
+the other users' requests in that step were only extending or included
+a verify.}\label{fig:interference}
+\end{figure*}
+
+\subsection{RQ2: Which drafts to run}
+Tables~\ref{tab:rtx} and~\ref{tab:h100} and Figure~\ref{fig:policies} compare policies. Three steps
+each remove a different kind of waste.
+
+\paragraph{Verify only on change.} \pol{Always draft} re-verifies even
+when no new words arrived; at 4 conversations per minute on the
+RTX~6000 it sent about 2{,}900 verifies, against about 250 for
+\pol{Semantic readiness}. Policies that verify only on change keep
+more of the median gain: on the RTX~6000, \pol{Priority drafting} and
+\pol{Probabilistic drafting} reach 7--29\% at the median. An H100
+on-change-only ablation, without priority or a load gate, improves
+median TTFS by 26--40\% and p95 by 7--19\% across 4--32/minute.
+It exceeds always drafting in the same jobs at both quantiles,
+supporting redundant-verification removal independently of a learned
+selector. The live-readiness comparison additionally changes admission,
+so it does not isolate semantics alone.
+
+\paragraph{Pause under load.} The load gate mainly protects the tail at
+high load. At 8 conversations per minute on the RTX~6000, it skipped
+899 draft updates and kept p95 within 1\% of \pol{No drafting}, while
+\pol{Priority drafting}, without a gate, was 24\% worse. The gate
+reacts to steps that were already slow and drops drafts at random, so
+at 2/minute it drafts 15,779 tokens versus 16,025 for always drafting;
+at 4/minute the counts are 13,114 versus 14,690. The compared policies
+come from separate job series, each with its own wait baseline.
+
+\paragraph{Choose what to draft.} On the RTX~6000, \pol{Semantic
+readiness} is the only reported policy that improves p95 by more than
+10\% at 4--8 conversations per minute. On the H100, no-drafting
+median TTFS remains around 141--157\,ms across the tested loads;
+this does not establish a saturation threshold. The H100
+\pol{Semantic readiness} row has median gains of 34.5\%, 36.3\%,
+37.3\%, and 35.2\% at 4, 8, 16, and 32/minute. It has the
+largest observed median gain at 16/minute and p95 gains at
+16--32/minute (13.6\% and 18.3\%). At 4/minute, however, its p95
+is 12.4\% worse than wait. Each job uses its own no-drafting
+reference; this is not a common-run significance test.
+
+\begin{figure*}[t]\centering
+\includegraphics[width=\textwidth]{figures/policies.pdf}
+\caption{TTFS percent faster than wait: p50 (top), p95 (bottom).
+The downward triangle marks the off-scale H100 always-drafting value
+at 8/minute ($-1755.2\%$, stall affected); its height is not the
+measured value. $^{\dagger}$H100 always drafting at 16/minute uses
+earlier priority-engine job 7493605 (Table~\ref{tab:h100}).}\label{fig:policies}
+\end{figure*}
+
+\begin{table*}[t]\centering\small
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{lrrrrrrr}\toprule
+ & \multicolumn{2}{c}{2 conv./min} & \multicolumn{2}{c}{4 conv./min} & \multicolumn{2}{c}{8 conv./min} & Tokens\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Policy & p50 & p95 & p50 & p95 & p50 & p95 & drafted (4/min)\\\midrule
+\pol{Always draft} & 21.5 & $-4.5$ & 2.7 & $-16.2$ & 17.7 & $-3.3$ & 14{,}690\\
+\pol{Priority drafting} & 28.6 & $-8.5$ & 7.4 & $-3.9$ & 16.7 & $-24.2$ & 15{,}688\\
+\pol{Probabilistic drafting} & 29.1 & $-2.4$ & 8.4 & $-4.9$ & 21.5 & $-0.8$ & 13{,}114\\
+\pol{Semantic readiness} (live) & \textbf{30.8} & \textbf{1.8} & \textbf{20.8} & \textbf{11.1} & \textbf{22.3} & \textbf{10.4} & \textbf{4{,}287}\\\bottomrule
+\end{tabular}
+\caption{RTX~6000, LMSYS (96 turns per policy and load): TTFS percent
+faster than \pol{No drafting} in the same job (negative is slower).
+Each load group reads p50 then p95 from left to right.
+\pol{No drafting} p50/p95 is 509/1275, 481/1377, and 619/1430\,ms at
+2, 4, and 8 conversations per minute.}\label{tab:rtx}
+\end{table*}
+
+\begin{table*}[t]\centering\small
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{lrrrrrrrrr}\toprule
+ & \multicolumn{2}{c}{4 conv./min} & \multicolumn{2}{c}{8 conv./min} & \multicolumn{2}{c}{16 conv./min} & \multicolumn{2}{c}{32 conv./min} & Tokens\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
+Policy & p50 & p95 & p50 & p95 & p50 & p95 & p50 & p95 & (4/min)\\\midrule
+\pol{Always draft} & 30.2 & 13.9 & 22.3 & $-1755.2^{*}$ & $33.0^{\dagger}$ & $7.6^{\dagger}$ & 24.4 & $-10.5$ & 124{,}470\\
+\pol{Priority drafting} & \textbf{38.0} & \textbf{21.1} & \textbf{38.1} & \textbf{15.8} & 33.7 & 8.4 & 32.6 & 5.5 & 144{,}195\\
+\pol{Probabilistic drafting} & 33.6 & 21.0 & 33.2 & 15.6 & 31.8 & 7.9 & \textbf{35.4} & 10.1 & 140{,}923\\
+\pol{Semantic readiness} (live) & 34.5 & $-12.4$ & 36.3 & 13.4 & \textbf{37.3} & \textbf{13.6} & 35.2 & \textbf{18.3} & \textbf{73{,}561}\\\bottomrule
+\end{tabular}
+\caption{H100 MT-Bench (138 turns per policy/load). p50/p95 are
+percent faster than the same job's wait arm; tokens are counts at
+4/minute. Separate job series use their own baselines (wait p50/p95
+approximately 141--157/332--357\,ms).
+$^{\dagger}$Always draft at 16/minute uses completed earlier
+priority-engine job 7493605; the later live-sweep job failed.
+$^{*}$At 8/minute, p95 is 6.275\,s ($-1755.2\%$), affected by a
+24.9\,s frontend stall. It is retained and marked off scale in
+Figure~\ref{fig:policies}.}\label{tab:h100}
+\end{table*}
+
+\subsection{Semantic readiness in practice}
+On the RTX~6000 (Table~\ref{tab:rtx}), live
+\pol{Semantic readiness} beats \pol{Always draft} at every load, by
+5--18 points at the median and 6--27 points at p95.
+
+\paragraph{The same successful drafts with a quarter of the work.} We
+call a turn's draft successful if at least 10 of its tokens were
+accepted at the end of speech. \pol{Semantic readiness} produces 24
+successful drafts, against 25 for \pol{Always draft}, while writing
+only about 40--50 draft tokens per drafted turn against 110--140.
+Because it drafts only once the transcript reads as complete, the
+drafts it does write are the ones that survive.
+
+\paragraph{Less work means less harm to others.} Fewer verifies mean
+shorter frontend ticks: 31.1\,ms on average for \pol{Semantic readiness}
+against 34.5\,ms for \pol{Always draft} at 4 conversations per
+minute. Turns that \pol{Semantic readiness} does not draft lose
+1--25\,ms at the median, against 14--84\,ms under \pol{Always draft}. This is why it wins on the tail.
+
+\paragraph{On the H100.} Semantic readiness drafts on 57 of 138 turns,
+compared with 119--124 for always drafting in the separate live-sweep
+jobs. It retains 43 successful drafts at each load and writes
+67--74k tokens per run. At 4/minute, the comparison is 73,561 versus
+124,470 drafted tokens, about 41\% fewer. Its undrafted turns have
+median savings between $-7$ and $+3$\,ms relative to their own wait
+arm. These counts quantify draft reuse rather than detector precision
+or recall, which would require separate end-of-turn annotations.
+
+\paragraph{Cost of the readiness model.} Each RTX live-readiness run
+made about 2,000 LiveKit calls. Inference took about 5.8\,ms at the
+median and 13.6--14.0\,ms at p95, using two threads per worker.
+The modeled worker queue has zero wait. Separately measured wall-clock
+worker dispatch has p95 0.30--0.38\,ms and a maximum of 1.27\,ms
+across these RTX runs. Runs record zero or one stale score. The slowest service
+calls take up to 2.3\,s, so median cost alone does not describe the
+tail. Measured service delays enter the replay's score-availability
+schedule.
+
+\subsection{Output equivalence}
+We compare every response token by token with the \pol{No drafting}
+response in the same job. On the RTX~6000, 83--89 of 96 responses are
+identical for every drafting policy, and on the H100 109--124 of 138.
+Disagreements also occur with a single H100 user (116 of 138
+responses match), and some first sentences differ. Different FP16
+execution paths and batching are plausible causes, but the logs do not
+isolate the cause or prove that selection preserves output quality.
+We therefore report exact-output sensitivity rather than asserting
+that all policies change only timing.
+
+\subsection{Variability and exact-output sensitivity}
+Each condition has one arrival seed, so we cannot estimate independent
+run-to-run variation. We instead resample scheduled conversations
+10,000 times (bootstrap seed 6256), preserving all included paired turns
+within each sampled conversation. Table~\ref{tab:uncertainty} reports
+conditional percentile intervals for mean TTFS savings on pairs whose
+complete response tokens match. These intervals describe heterogeneity
+in the recorded workload, not robustness to new schedules or independent
+GPU contention. Cross-user interference further limits an independence
+interpretation, and filtering does not remove excluded turns' execution
+cost. Mean savings remain positive on the exact-output subset. For the
+H100 semantic-readiness results, the 4/minute interval includes zero, while the intervals
+at 8--32/minute remain positive.
+
+\begin{table}[t]\centering\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{lrrr}\toprule
+GPU & Rate & Pairs & Mean saved [95\% CI], ms\\\midrule
+RTX & 2 & 80 & 101.6 [56.5, 147.6]\\
+ & 4 & 78 & 108.1 [64.5, 155.3]\\
+ & 8 & 80 & 77.8 [37.6, 118.5]\\
+\midrule
+H100 & 4 & 118 & 19.0 [$-23.6$, 49.4]\\
+ & 8 & 109 & 40.8 [27.7, 55.8]\\
+ & 16 & 113 & 43.7 [30.1, 58.7]\\
+ & 32 & 110 & 41.5 [27.6, 56.8]\\\bottomrule
+\end{tabular}
+\caption{Semantic readiness versus wait on both GPUs, restricted to
+identical full responses and finite TTFS. Positive means faster. Rates are
+conversations/minute. Conditional intervals resample conversation groups
+within one saved schedule; they do not establish multi-seed reliability.}
+\label{tab:uncertainty}
+\end{table}
+
+\section{Analysis}
+\paragraph{Rule of thumb.} Our results favor broad on-change drafting
+when its useful preparation outweighs interference, and selective
+readiness when optional work imposes substantial cross-user delay.
+On H100, broad priority/probabilistic policies have the largest
+median gains at low load, while semantic readiness has the largest
+p95 gains at 16--32/minute. On RTX, semantic readiness has the
+strongest reported p95 reductions. These trends motivate a load-sensitive
+controller, but the tested rates are not calibrated capacity points and
+do not identify a universal switching threshold.
+
+\paragraph{Precision versus recall depends on load.} Missing a turn
+that would have benefited costs that one turn its speed-up; drafting a
+turn that does not benefit slows every user sharing the GPU. On a
+contended GPU the second cost dominates, so drafting only semantically
+complete requests wins. On a GPU with spare capacity the first cost
+dominates, and broad drafting wins, as on the H100 at low load. A good controller
+should therefore draft liberally when the GPU is quiet and only on
+semantically complete requests when it is busy.
+
+\paragraph{Observed failures.}
+In the RTX trace, ``Give me a list of the scariest videogames ever''
+scores 0.1242 for readiness, but appending ``with'' drops the score to
+0.0029. A prefix can appear complete before a later qualifier changes
+its interpretation. In rate-2 turn \texttt{c24-p72}, about a chicken-only
+diet, wait continues with ``consider a few factors'' while readiness
+continues with ``consider the nutritional balance.'' Their first
+sentences differ, demonstrating why algorithmic verification alone
+cannot justify an empirical output-equivalence claim. H100 semantic
+readiness also has a failure mode: at 4/minute its p95 is worse than
+wait. Selecting useful turns does not eliminate shared-server
+interference or run variation.
+
+\section{Limitations}\label{sec:limits}
+We replay single requests, not complete multi-turn conversations, so
+we do not measure task completion or correction handling. Our data
+are LMSYS and MT-Bench requests, not spoken dialogue; text is revealed
+at a fixed rate, without real pauses, disfluencies, or recognition
+errors. Each configuration ran with one seed. Occasional frontend stalls of 1--25\,s affect some jobs; their
+cause is not isolated. We retain their recorded effects and identify
+the largest one. The later always-drafting live sweep failed at
+16/minute; we report an earlier completed priority-engine measurement
+there and mark its different source. This does not repair the failed
+run or make different engine configurations identical. Semantic
+readiness has measurements at all four H100 loads. H100 policy identity follows the authors' run verification;
+the retained archival arm identifiers alone do not independently
+document the live detector execution. The summary statistics remain
+reproducible from the supplied records.
+The LiveKit model was trained for end-of-turn detection rather than
+draft stability. Its license requires use with LiveKit Agents, while
+the recorded worker runs ONNX directly; the artifacts do not establish
+permission for standalone use or an academic exemption. Finally, the gateway runs in the same process as the
+replay, and latency excludes speech recognition and synthesis.
+
+\section{Changes Since the Proposal}
+We moved from Phi-4-mini to Qwen2.5-7B-Instruct, the model used by
+PredGen, and reimplemented single-user PredGen on vLLM before extending
+it to many users, adding in-flight draft cancellation at end of speech.
+We evaluated on LMSYS and MT-Bench instead of Full-Duplex-Bench-v2 \citep{lin2025fdb},
+which was outside the final evaluation scope. The
+fixed-interval baseline from our milestone was replaced by the
+PredGen-style \pol{Always draft} policy, and the transcript-edit
+controller by the live readiness policy.
+
+\section{Conclusion}
+Drafting during speech pays off when the GPU is quiet, but on a shared
+GPU it slows the slowest users, mainly because each draft verification
+lengthens shared serving ticks in the controlled measurements. Removing redundant verifications, pausing
+under load, and drafting selectively recover the benefit. A live
+end-of-turn model on the CPU, used to draft in short, late bursts,
+beats always drafting at both the median and the tail on an
+RTX~6000. On H100, semantic readiness gives 34--37\% median gains
+and the largest observed p95 gains at 16--32/minute, using about
+41\% fewer draft tokens at 4/minute than always drafting. This
+supports using semantic readiness to select useful work under
+contention. The right amount of drafting depends on
+how contended the GPU is, and a controller should weigh the chance a
+draft pays off against a cost that grows with load.
+
+\section*{Ethics}
+We use existing LMSYS requests distributed with PredGen and MT-Bench
+adapter records; no new participants, recordings, or user-study data
+were collected. Public conversation data may still contain sensitive
+or harmful content. The LMSYS-Chat-1M dataset agreement and MT-Bench
+release terms apply independently of software licenses. We retain the
+existing data subset rather than collecting new user information. The custom LiveKit
+model license requires framework integration, and the recorded
+standalone worker does not establish compliance merely because this is
+academic work. The results therefore describe the saved experiment,
+not an authorized deployment recipe. We distribute no detector weights.
+
+Latency admission can treat users unevenly. No accent, demographic,
+or disfluency labels are available here, so no population-fairness
+claim is supported. Request-count savings are not energy measurements.
+Unverified drafts remain internal, and verified tokens are not a
+guarantee of truthfulness, safety, or the observed output equivalence
+that fails in some runs.
+
+\section*{Acknowledgements}
+We used Claude (Anthropic) and OpenAI Codex as assistants. Codex
+assisted with code review, fixes, tests, the final result audit,
+conditional uncertainty estimates, and LaTeX validation. Claude assisted with
+drafting and editing the paper text from our results, with writing
+analysis and plotting scripts, and with reviewing teammates' code. The project research questions and experimental design were developed
+by the team. Numerical summaries were regenerated from saved run logs;
+the authors remain accountable for reviewing every claim, number,
+citation, and interpretation.
+
+\begin{thebibliography}{10}
+\bibitem[{Kwon et~al.(2023)}]{kwon2023vllm}
+Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying Sheng, Lianmin Zheng, Cody Hao Yu, Joseph~E. Gonzalez, Hao Zhang, and Ion Stoica. 2023.
+\newblock Efficient memory management for large language model serving with PagedAttention.
+\newblock In \emph{SOSP 2023}.
+
+\bibitem[{Li and Grover(2025)}]{li2025predgen}
+Shufan Li and Aditya Grover. 2025.
+\newblock PredGen: Accelerated inference of large language models through input-time speculation for real-time speech interaction.
+\newblock \emph{arXiv:2506.15556v2}.
+
+\bibitem[{Li et~al.(2026)}]{li2026adaserve}
+Zikun Li, Zhuofu Chen, Remi Delacourt, Gabriele Oliaro, Zeyu Wang, Qinghan Chen, Shuhuai Lin, April Yang, Zhihao Zhang, Zhuoming Chen, Yi-Hsiang Lai, Xinhao Cheng, Xupeng Miao, and Zhihao Jia. 2026.
+\newblock AdaServe: Accelerating multi-SLO LLM serving with SLO-customized speculative decoding.
+\newblock In \emph{EuroSys 2026}.
+
+\bibitem[{Lin et~al.(2025)}]{lin2025fdb}
+Guan-Ting Lin, Shih-Yun Shan Kuan, Jiatong Shi, Kai-Wei Chang, Siddhant Arora, Shinji Watanabe, and Hung-yi Lee. 2025.
+\newblock Full-Duplex-Bench-v2: A multi-turn evaluation framework for duplex dialogue systems with an automated examiner.
+\newblock \emph{arXiv:2510.07838v1}.
+
+\bibitem[{Liu et~al.(2025)}]{liu2025turbospec}
+Xiaoxuan Liu, Jongseok Park, Langxiang Hu, Woosuk Kwon, Zhuohan Li, Chen Zhang, Kuntai Du, Xiangxi Mo, Kaichao You, Alvin Cheung, Zhijie Deng, Ion Stoica, and Hao Zhang. 2025.
+\newblock TurboSpec: Closed-loop speculation control system for optimizing LLM serving goodput.
+\newblock \emph{arXiv:2406.14066v3}.
+
+\bibitem[{LiveKit(2025)}]{livekit2025turn}
+LiveKit. 2025.
+\newblock Turn detector (livekit/turn-detector, v1.2.2-en).
+\newblock \url{https://huggingface.co/livekit/turn-detector}.
+
+\bibitem[{Qwen Team(2025)}]{qwen2025}
+Qwen Team. 2025.
+\newblock Qwen2.5 technical report.
+\newblock \emph{arXiv:2412.15115}.
+
+\bibitem[{Zheng et~al.(2023)}]{zheng2023judging}
+Lianmin Zheng, Wei-Lin Chiang, Ying Sheng, Siyuan Zhuang, Zhanghao Wu, Yonghao Zhuang, Zi Lin, Zhuohan Li, Dacheng Li, Eric~P. Xing, Hao Zhang, Joseph~E. Gonzalez, and Ion Stoica. 2023.
+\newblock Judging LLM-as-a-judge with MT-Bench and Chatbot Arena.
+\newblock In \emph{NeurIPS 2023 Datasets and Benchmarks}.
+
+\bibitem[{Zou et~al.(2026)}]{zou2026lts}
+Wenhao Zou, Yuwei Miao, Zhanyu Ma, Jun Xu, Jiuchong Gao, Jinghua Hao, Renqing He, and Jingwen Xu. 2026.
+\newblock LTS-VoiceAgent: A listen-think-speak framework for efficient streaming voice interaction via semantic triggering and incremental reasoning.
+\newblock \emph{arXiv:2601.19952}.
+\end{thebibliography}
+
+\appendix
+\section{Reproducibility and Compute}
+The submission README maps each table and figure to a regeneration
+command. The authors confirm that the H100 results reported here
+correspond to live semantic readiness, correcting the earlier policy
+name. The numerical source records are jobs 7496924--7496927; their
+legacy directory and arm identifiers are preserved in the archive,
+with the mapping documented in the README. Those archived identifiers
+alone do not independently establish the corrected live-run identity;
+the naming correction relies on the authors' experiment verification.
+Always-drafting comparisons use jobs 7645107, 7645108, and 7645110,
+plus earlier priority-engine job 7493605 at 16/minute. The latter is
+explicitly marked in the table and figure and uses its own wait arm.
+Run \texttt{python analysis/make\_tables.py uncertainty} for the
+bootstrap intervals and \texttt{python analysis/make\_figures.py} for
+the figures. The lockfile, seed-0 run configs, input records, and system
+prompt are included with the code. Verbatim system prompt:
+\begin{quote}\small
+You are a helpful assistant. The instruction given by user may be
+truncated. In this case, you should give answers based on your best
+guesses of the incomplete instruction. Do not complain about incomplete
+prompts.
+\end{quote}
+The saved multi-user arm summaries total 3.741 hours of timed replay
+wall time on RTX 6000 and 3.797 hours on H100, each with one GPU
+allocated. These exclude startup, warmup, failed jobs, and single-user
+and controlled-interference experiments; they are not a complete
+project GPU-hour account. No training or new API calls were required
+for this report audit.
+
+\section{Team Contribution Statement}
+\begin{itemize}\setlength\itemsep{0pt}
+\item Abhishek Revinipati: multi-user serving, replay harness,
+  profiling, and GPU runs.
+\item Vedant Mohanty: data, MT-Bench integration, and run auditing.
+\item Nandan Bharatkumar Parikh: controller policies and baselines.
+\item Venkatesan Sundar: live readiness policy, experiments, and
+  quality audit.
+\end{itemize}
+\end{document}
